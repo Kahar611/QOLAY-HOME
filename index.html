@@ -1,0 +1,3469 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#102A43" />
+  <meta name="description" content="QOLAY HOME — научно-исследовательская платформа для геометрического определения коэффициента комфортности жилых помещений." />
+  <title>QOLAY HOME — Геометрическое определение коэффициента комфортного жилья</title>
+
+  <!-- Динамический PWA Manifest и иконка будут зарегистрированы через JS для автономной работы на GitHub Pages -->
+  <link id="pwa-manifest" rel="manifest" href="" />
+
+  <!-- Шрифты Manrope, Inter и JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              900: '#0B1E30',
+              800: '#102A43',
+              700: '#1C3D5A',
+              600: '#2B547E',
+              100: '#E6EEF5'
+            },
+            tealbrand: {
+              700: '#0F6B64',
+              600: '#168B83',
+              500: '#1FA39A',
+              100: '#E3F5F3',
+              50: '#F0FAF9'
+            },
+            surface: '#F4F7FA',
+            borderlight: '#D9E2EC'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Manrope', 'Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Библиотеки: Three.js, Chart.js, SheetJS (XLSX), html2canvas, jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+    body {
+      background-color: #F4F7FA;
+      color: #102A43;
+      font-family: 'Inter', sans-serif;
+    }
+    h1, h2, h3, .font-display {
+      font-family: 'Manrope', sans-serif;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .nav-link.active {
+      background-color: #168B83;
+      color: #FFFFFF;
+    }
+    .section-view {
+      display: none;
+      animation: fadeSlideIn 0.25s ease-out;
+    }
+    .section-view.active {
+      display: block;
+    }
+    @keyframes fadeSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    /* Кастомный скроллбар */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F4F7FA;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #BCCCDC;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #829AB1;
+    }
+    /* Контейнер 3D сцены */
+    #three-canvas-container {
+      position: relative;
+      width: 100%;
+      height: 460px;
+      border-radius: 0.75rem;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #1C3D5A 0%, #0B1E30 100%);
+      touch-action: none;
+    }
+    @media (max-width: 640px) {
+      #three-canvas-container {
+        height: 340px;
+      }
+    }
+    /* Скрытый шаблон для рендеринга качественного кириллического PDF отчёта */
+    #pdf-render-sandbox {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: 794px;
+      background: #ffffff;
+      color: #102A43;
+      z-index: -1;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Уведомления (Toast) вместо alert() -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Модальное окно подтверждения / редактирования -->
+  <div id="custom-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-navy-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-xl border border-borderlight shadow-2xl max-w-lg w-full p-6">
+      <div class="flex items-center justify-between border-b border-borderlight pb-3 mb-4">
+        <h3 id="modal-title" class="text-lg font-bold text-navy-800">Подтверждение</h3>
+        <button id="modal-close-btn" class="text-slate-400 hover:text-navy-800 p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="modal-body" class="text-sm text-slate-600 mb-6"></div>
+      <div id="modal-footer" class="flex justify-end gap-3"></div>
+    </div>
+  </div>
+
+  <!-- ШАПКА САЙТА (HEADER + NAVIGATION) -->
+  <header class="sticky top-0 z-40 bg-navy-800 text-white shadow-md border-b border-navy-700">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="flex items-center justify-between h-16">
+        <!-- Векторный геометрический логотип QOLAY HOME -->
+        <button onclick="navigateTo('home')" class="flex items-center gap-3 text-left group focus:outline-none">
+          <div class="w-10 h-10 rounded-xl bg-tealbrand-600/20 border border-tealbrand-500/40 flex items-center justify-center group-hover:bg-tealbrand-600 transition-colors">
+            <svg class="w-6 h-6 text-tealbrand-400 group-hover:text-white transition-colors" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <!-- Изометрический куб вписанный в сферу -->
+              <circle cx="16" cy="16" r="13.5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2"/>
+              <polygon points="16,5 26,10.8 26,21.2 16,27 6,21.2 6,10.8" stroke="currentColor" stroke-width="1.8" fill="none"/>
+              <polyline points="6,10.8 16,16.5 26,10.8" stroke="currentColor" stroke-width="1.6" fill="none"/>
+              <line x1="16" y1="16.5" x2="16" y2="27" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+          </div>
+          <div>
+            <span class="font-display font-extrabold text-lg tracking-tight block leading-none">QOLAY HOME</span>
+            <span class="text-[11px] text-tealbrand-400 font-medium tracking-wider uppercase block mt-0.5">Geometric Comfort Lab</span>
+          </div>
+        </button>
+
+        <!-- Десктопная навигация (9 разделов) -->
+        <nav id="desktop-nav" class="hidden xl:flex items-center gap-1 text-xs font-medium">
+          <button data-nav="home" onclick="navigateTo('home')" class="nav-link active px-2.5 py-2 rounded-lg hover:bg-navy-700 transition-colors">Главная</button>
+          <button data-nav="calculator" onclick="navigateTo('calculator')" class="nav-link px-2.5 py-2 rounded-lg hover:bg-navy-700 transition-colors">Калькулятор</button>
+          <button data-nav="analysis" onclick="navigateTo('analysis')" class="nav-link px-2.5 py-2 rounded-lg hover:bg-navy-700 transition-colors">Геометрический анализ</button>
+          <button data-nav="model3d" onclick="navigateTo('model3d')" class="nav-link px-2.5 py-2 rounded-lg hover:bg-navy-700 transition-colors">3D-моделирование</button>
+          <button data-nav="comparison" onclick="navigateTo('comparison')" class="nav-link px-2.5 py-2 rounded-lg hover:bg-navy-700 transition-colors">Сравнение жилья</button>
+          <button data-nav="selection" onclick="navigateTo('selection')" class="nav-link px-2.5 py-2 rounded-lg hover:bg-navy-700 transition-colors">Подбор жилья</button>
+          <button data-nav="experiments" onclick="navigateTo('experiments')" class="nav-link px-2.5 py-2 rounded-lg hover:bg-navy-700 transition-colors">Эксперименты</button>
+          <button data-nav="history" onclick="navigateTo('history')" class="nav-link px-2.5 py-2 rounded-lg hover:bg-navy-700 transition-colors flex items-center gap-1">
+            История расчётов
+            <span id="nav-history-badge" class="bg-tealbrand-600 text-white text-[10px] px-1.5 py-0.2 rounded-full font-mono-num">0</span>
+          </button>
+          <button data-nav="about" onclick="navigateTo('about')" class="nav-link px-2.5 py-2 rounded-lg hover:bg-navy-700 transition-colors">О проекте</button>
+        </nav>
+
+        <!-- Кнопка мобильного меню и PWA установки -->
+        <div class="flex items-center gap-2">
+          <button id="pwa-install-btn" class="hidden sm:inline-flex items-center gap-1.5 text-xs bg-navy-700 hover:bg-tealbrand-600 text-white px-3 py-2 rounded-lg border border-navy-600 transition-colors" title="Установить как приложение">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span class="hidden md:inline">PWA</span>
+          </button>
+          <button id="mobile-menu-toggle" class="xl:hidden p-2 rounded-lg bg-navy-700 hover:bg-navy-600 text-white focus:outline-none" aria-label="Открыть меню">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Мобильное выпадающее меню -->
+      <div id="mobile-nav" class="hidden xl:hidden pb-4 pt-2 border-t border-navy-700 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm">
+        <button data-nav="home" onclick="navigateTo('home')" class="nav-link active text-left px-3 py-2.5 rounded-lg hover:bg-navy-700">1. Главная</button>
+        <button data-nav="calculator" onclick="navigateTo('calculator')" class="nav-link text-left px-3 py-2.5 rounded-lg hover:bg-navy-700">2. Калькулятор</button>
+        <button data-nav="analysis" onclick="navigateTo('analysis')" class="nav-link text-left px-3 py-2.5 rounded-lg hover:bg-navy-700">3. Геометрический анализ</button>
+        <button data-nav="model3d" onclick="navigateTo('model3d')" class="nav-link text-left px-3 py-2.5 rounded-lg hover:bg-navy-700">4. 3D-моделирование</button>
+        <button data-nav="comparison" onclick="navigateTo('comparison')" class="nav-link text-left px-3 py-2.5 rounded-lg hover:bg-navy-700">5. Сравнение жилья</button>
+        <button data-nav="selection" onclick="navigateTo('selection')" class="nav-link text-left px-3 py-2.5 rounded-lg hover:bg-navy-700">6. Подбор жилья</button>
+        <button data-nav="experiments" onclick="navigateTo('experiments')" class="nav-link text-left px-3 py-2.5 rounded-lg hover:bg-navy-700">7. Эксперименты</button>
+        <button data-nav="history" onclick="navigateTo('history')" class="nav-link text-left px-3 py-2.5 rounded-lg hover:bg-navy-700">8. История расчётов</button>
+        <button data-nav="about" onclick="navigateTo('about')" class="nav-link text-left px-3 py-2.5 rounded-lg hover:bg-navy-700">9. О проекте</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ОСНОВНОЙ КОНТЕЙНЕР РАЗДЕЛОВ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ===================================================================== -->
+    <!-- РАЗДЕЛ 1: ГЛАВНАЯ                                                     -->
+    <!-- ===================================================================== -->
+    <section id="section-home" class="section-view active space-y-8">
+      <!-- Hero-блок -->
+      <div class="bg-white rounded-2xl border border-borderlight shadow-xs overflow-hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12">
+          <div class="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-tealbrand-50 border border-tealbrand-600/20 text-tealbrand-700 text-xs font-semibold w-fit mb-4">
+              <span class="w-2 h-2 rounded-full bg-tealbrand-600"></span>
+              Научно-исследовательский проект • Геометрия пространства
+            </div>
+            <h1 class="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-navy-800 leading-tight tracking-tight mb-4">
+              Комфорт жилья начинается с точной геометрии
+            </h1>
+            <p class="text-slate-600 text-base sm:text-lg leading-relaxed mb-7">
+              Интеллектуальная исследовательская платформа <strong class="text-navy-800">QOLAY HOME</strong> автоматизирует геометрическое определение коэффициента комфортности жилых помещений на основе трёхмерного изопериметрического критерия, проводит многофакторный анализ эргономики, строит интерактивные 3D-модели и формирует научные отчёты.
+            </p>
+            <div class="flex flex-wrap gap-3">
+              <button onclick="navigateTo('calculator')" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-tealbrand-600 hover:bg-tealbrand-700 text-white font-semibold text-sm shadow-sm transition-all cursor-pointer">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                Рассчитать комфортность
+              </button>
+              <button onclick="navigateTo('selection')" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-navy-800 hover:bg-navy-700 text-white font-semibold text-sm shadow-sm transition-all cursor-pointer">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                Подобрать жильё
+              </button>
+            </div>
+          </div>
+
+          <!-- Математическая витрина -->
+          <div class="lg:col-span-5 bg-navy-800 text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+            <div class="relative z-10">
+              <div class="text-xs uppercase tracking-widest text-tealbrand-400 font-semibold mb-2">Базовая математическая модель</div>
+              <div class="bg-navy-900/80 border border-navy-700 rounded-xl p-5 mb-5">
+                <div class="text-xs text-slate-400 mb-1">Безразмерный изопериметрический коэффициент:</div>
+                <div class="font-mono-num text-2xl sm:text-3xl font-bold text-tealbrand-400 tracking-wide">
+                  K = 36πV² / S³
+                </div>
+                <div class="mt-3 pt-3 border-t border-navy-700/80 grid grid-cols-2 gap-2 text-xs text-slate-300">
+                  <div><span class="font-mono-num text-white font-semibold">V</span> — внутренний объём (м³)</div>
+                  <div><span class="font-mono-num text-white font-semibold">S</span> — площадь оболочки (м²)</div>
+                  <div><span class="font-mono-num text-white font-semibold">0 &lt; K ≤ 1</span> — область значений</div>
+                  <div><span class="font-mono-num text-white font-semibold">K = 1</span> — эталон (сфера)</div>
+                </div>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                Чем ближе коэффициент <span class="font-mono-num text-white">K</span> к единице, тем компактнее геометрическая форма помещения при заданном объёме: снижаются теплопотери через ограждающие конструкции, оптимизируются акустические и эргономические характеристики пространства.
+              </p>
+            </div>
+            <div class="mt-6 pt-4 border-t border-navy-700 flex items-center justify-between text-xs text-slate-400">
+              <span>Точность: IEEE 754 Double</span>
+              <button onclick="navigateTo('about')" class="text-tealbrand-400 hover:underline font-medium">Подробнее о теории →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Четыре этапа работы системы -->
+      <div>
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-xl sm:text-2xl font-bold text-navy-800">Четыре этапа работы системы</h2>
+          <span class="text-xs text-slate-500 hidden sm:inline">Алгоритмический конвейер исследования</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white rounded-xl border border-borderlight p-5 hover:border-tealbrand-600/50 transition-colors">
+            <div class="w-9 h-9 rounded-lg bg-navy-800 text-white font-mono-num font-bold text-sm flex items-center justify-center mb-3">01</div>
+            <h3 class="font-bold text-navy-800 text-base mb-1.5">Ввод геометрических параметров</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">Задание размеров комнаты, квартиры или сложной многоблочной конфигурации с автоматической конвертацией единиц измерения в систему СИ.</p>
+          </div>
+          <div class="bg-white rounded-xl border border-borderlight p-5 hover:border-tealbrand-600/50 transition-colors">
+            <div class="w-9 h-9 rounded-lg bg-tealbrand-600 text-white font-mono-num font-bold text-sm flex items-center justify-center mb-3">02</div>
+            <h3 class="font-bold text-navy-800 text-base mb-1.5">Автоматическое вычисление</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">Мгновенный расчёт объёма V, замкнутой площади поверхности S (с учётом пола, потолка, стен и вычетом внутренних перегородок) и коэффициента K.</p>
+          </div>
+          <div class="bg-white rounded-xl border border-borderlight p-5 hover:border-tealbrand-600/50 transition-colors">
+            <div class="w-9 h-9 rounded-lg bg-navy-800 text-white font-mono-num font-bold text-sm flex items-center justify-center mb-3">03</div>
+            <h3 class="font-bold text-navy-800 text-base mb-1.5">Аналитическая обработка</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">Построение 3D-модели, проверка изопериметрических ограничений, параметрические эксперименты и раздельный анализ бытовых норм освещённости.</p>
+          </div>
+          <div class="bg-white rounded-xl border border-borderlight p-5 hover:border-tealbrand-600/50 transition-colors">
+            <div class="w-9 h-9 rounded-lg bg-tealbrand-600 text-white font-mono-num font-bold text-sm flex items-center justify-center mb-3">04</div>
+            <h3 class="font-bold text-navy-800 text-base mb-1.5">Получение результатов</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">Сравнение объектов, строгий подбор жилья по критериям пользователя, сохранение в локальную базу и генерация научного PDF/Excel отчёта.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Научная основа и практическая значимость -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="bg-white rounded-xl border border-borderlight p-6">
+          <div class="text-tealbrand-600 font-semibold text-xs uppercase tracking-wider mb-2">Научная основа</div>
+          <h3 class="font-bold text-navy-800 text-lg mb-2">Изопериметрическое неравенство в ℝ³</h3>
+          <p class="text-sm text-slate-600 leading-relaxed">
+            В основе метода лежит фундаментальная теорема геометрии: среди всех замкнутых поверхностей в трёхмерном пространстве заданной площади <span class="font-mono-num">S</span> наибольший объём <span class="font-mono-num">V</span> ограничивает сфера, для которой <span class="font-mono-num">36πV² = S³</span>, то есть <span class="font-mono-num">K = 1</span>. Для любого многогранника или цилиндра выполняется строгое неравенство <span class="font-mono-num">0 &lt; K &lt; 1</span>.
+          </p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-borderlight p-6">
+          <div class="text-tealbrand-600 font-semibold text-xs uppercase tracking-wider mb-2">Математический аппарат</div>
+          <h3 class="font-bold text-navy-800 text-lg mb-2">Эталонные значения форм</h3>
+          <ul class="text-sm text-slate-600 space-y-2">
+            <li class="flex justify-between border-b border-slate-100 pb-1">
+              <span>Идеальная сфера:</span>
+              <span class="font-mono-num font-semibold text-navy-800">K = 1.0000</span>
+            </li>
+            <li class="flex justify-between border-b border-slate-100 pb-1">
+              <span>Оптимальный цилиндр (h = 2r):</span>
+              <span class="font-mono-num font-semibold text-navy-800">K = 2/3 ≈ 0.6667</span>
+            </li>
+            <li class="flex justify-between border-b border-slate-100 pb-1">
+              <span>Правильный куб (a = b = h):</span>
+              <span class="font-mono-num font-semibold text-navy-800">K = π/6 ≈ 0.5236</span>
+            </li>
+            <li class="flex justify-between">
+              <span>Комната 8 × 6 × 2.8 м:</span>
+              <span class="font-mono-num font-semibold text-tealbrand-600">K ≈ 0.3851</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="bg-white rounded-xl border border-borderlight p-6">
+          <div class="text-tealbrand-600 font-semibold text-xs uppercase tracking-wider mb-2">Практическая значимость</div>
+          <h3 class="font-bold text-navy-800 text-lg mb-2">Применение в архитектуре и оценке жилья</h3>
+          <p class="text-sm text-slate-600 leading-relaxed">
+            Позволяет объективно оценивать пространственную эффективность планировок без субъективных маркетинговых оценок: выявлять вытянутые «коридорные» помещения с избыточной площадью стен, оптимизировать энергоэффективность ограждающих конструкций и обоснованно сравнивать объекты недвижимости.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- РАЗДЕЛ 2: КАЛЬКУЛЯТОР (ЦЕНТРАЛЬНЫЙ МОДУЛЬ)                            -->
+    <!-- ===================================================================== -->
+    <section id="section-calculator" class="section-view space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-800">Геометрический калькулятор комфортности</h1>
+          <p class="text-sm text-slate-600 mt-1">Автоматический расчёт объёма, полной замкнутой площади поверхности и изопериметрического коэффициента K</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="loadControlPreset('standard')" class="text-xs px-3 py-2 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 text-navy-800 font-medium transition-colors" title="Контрольный тест 1: 8×6×2.8 м">
+            Тест 1: Комната 8×6×2.8 м
+          </button>
+          <button onclick="loadControlPreset('cube4')" class="text-xs px-3 py-2 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 text-navy-800 font-medium transition-colors" title="Контрольный тест 2: Куб 4×4×4 м">
+            Тест 2: Куб 4×4×4 м
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Левая колонка: Параметры ввода -->
+        <div class="lg:col-span-6 space-y-5">
+          <div class="bg-white rounded-xl border border-borderlight p-5 sm:p-6 shadow-xs space-y-5">
+            <h2 class="text-base font-bold text-navy-800 border-b border-borderlight pb-3">1. Исходные параметры объекта</h2>
+
+            <!-- Название объекта -->
+            <div>
+              <label for="calc-name" class="block text-xs font-semibold text-navy-800 uppercase tracking-wider mb-1.5">Название исследуемого объекта *</label>
+              <input id="calc-name" type="text" value="Контрольное помещение (8×6×2.8 м)" placeholder="Например: Гостиная в ЖК Алатау" class="w-full px-3.5 py-2.5 rounded-lg border border-borderlight text-sm focus:outline-none focus:border-tealbrand-600" />
+            </div>
+
+            <!-- Тип объекта и Единицы измерения -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="calc-object-type" class="block text-xs font-semibold text-navy-800 uppercase tracking-wider mb-1.5">Тип объекта</label>
+                <select id="calc-object-type" class="w-full px-3.5 py-2.5 rounded-lg border border-borderlight text-sm bg-white focus:outline-none focus:border-tealbrand-600">
+                  <option value="room">Отдельная комната</option>
+                  <option value="apartment">Квартира</option>
+                  <option value="house">Частный дом</option>
+                  <option value="complex">Помещение сложной геометрической формы</option>
+                </select>
+              </div>
+
+              <div id="unit-selector-wrapper">
+                <label for="calc-unit" class="block text-xs font-semibold text-navy-800 uppercase tracking-wider mb-1.5">Единицы измерения</label>
+                <select id="calc-unit" class="w-full px-3.5 py-2.5 rounded-lg border border-borderlight text-sm bg-white focus:outline-none focus:border-tealbrand-600">
+                  <option value="m" selected>Метры (м)</option>
+                  <option value="cm">Сантиметры (см)</option>
+                  <option value="mm">Миллиметры (мм)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Выбор геометрической формы (для стандартных объектов) -->
+            <div id="shape-selector-wrapper">
+              <label class="block text-xs font-semibold text-navy-800 uppercase tracking-wider mb-1.5">Геометрическая форма</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-shape="box" onclick="setCalculatorShape('box')" class="shape-tab-btn active px-3 py-2.5 rounded-lg border border-tealbrand-600 bg-tealbrand-50 text-tealbrand-700 font-semibold text-xs text-center transition-all">
+                  Параллелепипед
+                </button>
+                <button type="button" data-shape="cube" onclick="setCalculatorShape('cube')" class="shape-tab-btn px-3 py-2.5 rounded-lg border border-borderlight bg-white text-slate-700 font-semibold text-xs text-center hover:border-tealbrand-600 transition-all">
+                  Куб
+                </button>
+                <button type="button" data-shape="cylinder" onclick="setCalculatorShape('cylinder')" class="shape-tab-btn px-3 py-2.5 rounded-lg border border-borderlight bg-white text-slate-700 font-semibold text-xs text-center hover:border-tealbrand-600 transition-all">
+                  Цилиндр
+                </button>
+              </div>
+            </div>
+
+            <!-- Поля ввода для стандартных фигур -->
+            <div id="standard-inputs-container" class="space-y-4 pt-1">
+              <!-- Параллелепипед -->
+              <div id="inputs-box" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Длина <span class="font-mono-num font-bold text-navy-800">a</span> (<span class="unit-label">м</span>) *</label>
+                  <input id="input-box-a" type="number" step="any" min="0.0001" value="8" class="calc-auto-input w-full px-3 py-2.5 rounded-lg border border-borderlight font-mono-num text-sm focus:outline-none focus:border-tealbrand-600" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Ширина <span class="font-mono-num font-bold text-navy-800">b</span> (<span class="unit-label">м</span>) *</label>
+                  <input id="input-box-b" type="number" step="any" min="0.0001" value="6" class="calc-auto-input w-full px-3 py-2.5 rounded-lg border border-borderlight font-mono-num text-sm focus:outline-none focus:border-tealbrand-600" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Высота <span class="font-mono-num font-bold text-navy-800">h</span> (<span class="unit-label">м</span>) *</label>
+                  <input id="input-box-h" type="number" step="any" min="0.0001" value="2.8" class="calc-auto-input w-full px-3 py-2.5 rounded-lg border border-borderlight font-mono-num text-sm focus:outline-none focus:border-tealbrand-600" />
+                </div>
+              </div>
+
+              <!-- Куб -->
+              <div id="inputs-cube" class="hidden">
+                <label class="block text-xs font-medium text-slate-600 mb-1">Длина ребра куба <span class="font-mono-num font-bold text-navy-800">a</span> (<span class="unit-label">м</span>) *</label>
+                <input id="input-cube-a" type="number" step="any" min="0.0001" value="4" class="calc-auto-input w-full px-3 py-2.5 rounded-lg border border-borderlight font-mono-num text-sm focus:outline-none focus:border-tealbrand-600" />
+              </div>
+
+              <!-- Цилиндр -->
+              <div id="inputs-cylinder" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Радиус основания <span class="font-mono-num font-bold text-navy-800">r</span> (<span class="unit-label">м</span>) *</label>
+                  <input id="input-cyl-r" type="number" step="any" min="0.0001" value="3.5" class="calc-auto-input w-full px-3 py-2.5 rounded-lg border border-borderlight font-mono-num text-sm focus:outline-none focus:border-tealbrand-600" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Высота цилиндра <span class="font-mono-num font-bold text-navy-800">h</span> (<span class="unit-label">м</span>) *</label>
+                  <input id="input-cyl-h" type="number" step="any" min="0.0001" value="3.0" class="calc-auto-input w-full px-3 py-2.5 rounded-lg border border-borderlight font-mono-num text-sm focus:outline-none focus:border-tealbrand-600" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Конструктор сложной геометрической формы -->
+            <div id="complex-inputs-container" class="hidden space-y-4 pt-1">
+              <div class="bg-navy-100/60 border border-navy-200 rounded-lg p-3.5 text-xs text-navy-800 leading-relaxed">
+                <strong>Алгоритм объединения объёмов:</strong> Добавьте прямоугольные блоки (в метрах) с координатами начала <span class="font-mono-num">(x, y, z)</span>. Система автоматически проверяет отсутствие пересечений объёмов, связность фигуры, находит смежные грани и <strong>исключает удвоенную площадь внутренних перегородок</strong> из общей внешней поверхности <span class="font-mono-num">S</span>.
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="applyComplexPreset('l-shape')" class="text-xs px-2.5 py-1.5 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 text-navy-800 font-medium">
+                  Пресет: Г-образная квартира
+                </button>
+                <button type="button" onclick="applyComplexPreset('studio-bay')" class="text-xs px-2.5 py-1.5 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 text-navy-800 font-medium">
+                  Пресет: Студия с эркером
+                </button>
+                <button type="button" onclick="addComplexBlock()" class="text-xs px-2.5 py-1.5 rounded-lg bg-tealbrand-600 hover:bg-tealbrand-700 text-white font-semibold ml-auto">
+                  + Добавить блок
+                </button>
+              </div>
+
+              <div id="complex-blocks-list" class="space-y-3 max-h-80 overflow-y-auto pr-1"></div>
+            </div>
+
+            <!-- Кнопка ручного запуска расчёта и настройки -->
+            <div class="pt-2 border-t border-borderlight flex flex-wrap items-center justify-between gap-3">
+              <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                <input id="calc-auto-toggle" type="checkbox" checked class="rounded text-tealbrand-600 focus:ring-tealbrand-600" />
+                Автопересчёт при вводе
+              </label>
+              <button type="button" onclick="runCalculation(true)" class="px-5 py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 text-white font-semibold text-sm shadow-xs transition-colors cursor-pointer">
+                Выполнить расчёт
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Правая колонка: Результаты и ход вычислений -->
+        <div class="lg:col-span-6 space-y-5">
+          <!-- Блок вывода ошибок валидации / геометрии -->
+          <div id="calc-error-box" class="hidden bg-red-50 border border-red-300 text-red-900 rounded-xl p-5">
+            <div class="flex items-start gap-3">
+              <svg class="w-6 h-6 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+              <div>
+                <h3 id="calc-error-title" class="font-bold text-sm text-red-800">Ошибка исходных данных</h3>
+                <p id="calc-error-msg" class="text-xs text-red-700 mt-1 leading-relaxed"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Карточка математических результатов -->
+          <div id="calc-results-card" class="bg-white rounded-xl border border-borderlight p-5 sm:p-6 shadow-xs space-y-5">
+            <div class="flex items-center justify-between border-b border-borderlight pb-3">
+              <h2 class="text-base font-bold text-navy-800">2. Результаты расчётов (СИ)</h2>
+              <span id="calc-validity-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-tealbrand-100 text-tealbrand-700">
+                0 &lt; K ≤ 1 • Корректно
+              </span>
+            </div>
+
+            <!-- 4 ключевых показателя -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="p-4 rounded-xl bg-surface border border-borderlight">
+                <div class="text-xs text-slate-500 font-medium">Внутренний объём (V)</div>
+                <div class="font-mono-num text-2xl font-bold text-navy-800 mt-1"><span id="res-volume">134.4000</span> <span class="text-sm font-normal text-slate-500">м³</span></div>
+              </div>
+
+              <div class="p-4 rounded-xl bg-surface border border-borderlight">
+                <div class="text-xs text-slate-500 font-medium">Полная замкнутая площадь (S)</div>
+                <div class="font-mono-num text-2xl font-bold text-navy-800 mt-1"><span id="res-area">174.4000</span> <span class="text-sm font-normal text-slate-500">м²</span></div>
+              </div>
+
+              <div class="p-4 rounded-xl bg-navy-800 text-white sm:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div class="text-xs text-tealbrand-400 font-semibold uppercase tracking-wider">Коэффициент геометрической комфортности (K)</div>
+                  <div class="font-mono-num text-3xl sm:text-4xl font-extrabold text-white mt-1" id="res-k">0.3851</div>
+                </div>
+                <div class="sm:text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-navy-700">
+                  <div class="text-xs text-slate-300">Отклонение от сферического эталона (1 − K):</div>
+                  <div class="font-mono-num text-lg font-bold text-tealbrand-400 mt-0.5"><span id="res-deviation">0.6149</span> (<span id="res-deviation-pct">61.49%</span>)</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5" id="res-cube-ratio">Отношение к кубу: 73.55%</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Подробный ход вычислений -->
+            <div class="bg-surface rounded-xl border border-borderlight p-4">
+              <div class="text-xs font-bold text-navy-800 uppercase tracking-wider mb-2 flex items-center justify-between">
+                <span>Пошаговый ход вычислений</span>
+                <span class="font-mono-num text-[11px] text-slate-500">Double Precision</span>
+              </div>
+              <div id="calc-steps-log" class="font-mono-num text-xs text-slate-700 space-y-1.5 leading-relaxed overflow-x-auto"></div>
+            </div>
+
+            <!-- Панель действий с результатом -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+              <button onclick="saveCurrentToHistory()" class="px-3 py-2.5 rounded-lg bg-tealbrand-600 hover:bg-tealbrand-700 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+                Сохранить в базу
+              </button>
+              <button onclick="openCurrentIn3D()" class="px-3 py-2.5 rounded-lg bg-navy-800 hover:bg-navy-700 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                Открыть в 3D
+              </button>
+              <button onclick="sendCurrentToComparison()" class="px-3 py-2.5 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 text-navy-800 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                + В сравнение
+              </button>
+              <button onclick="sendCurrentToAnalysis()" class="px-3 py-2.5 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 text-navy-800 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                В анализ жилья
+              </button>
+              <button onclick="generatePDFReport(state.currentCalc)" class="px-3 py-2.5 rounded-lg bg-white border border-borderlight hover:border-navy-800 text-navy-800 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                Отчёт PDF
+              </button>
+              <button onclick="exportSingleExcel(state.currentCalc)" class="px-3 py-2.5 rounded-lg bg-white border border-borderlight hover:border-navy-800 text-navy-800 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                Excel / CSV
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- РАЗДЕЛ 3: ГЕОМЕТРИЧЕСКИЙ И КОМПЛЕКСНЫЙ АНАЛИЗ ПАРАМЕТРОВ ЖИЛЬЯ        -->
+    <!-- ===================================================================== -->
+    <section id="section-analysis" class="section-view space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-800">Комплексный анализ параметров жилья</h1>
+          <p class="text-sm text-slate-600 mt-1">Методологическое разделение изопериметрического коэффициента K и санитарно-эргономических характеристик</p>
+        </div>
+        <button onclick="syncAnalysisFromCalculator()" class="text-xs px-4 py-2.5 rounded-xl bg-tealbrand-600 hover:bg-tealbrand-700 text-white font-semibold transition-colors w-fit">
+          Загрузить данные из калькулятора
+        </button>
+      </div>
+
+      <!-- Научное предупреждение о разделении критериев -->
+      <div class="bg-navy-800 text-white rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+        <div class="w-10 h-10 rounded-lg bg-tealbrand-600/30 border border-tealbrand-500/40 flex items-center justify-center shrink-0 text-tealbrand-400 font-bold">!</div>
+        <div class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+          <strong class="text-white">Научный принцип разделения метрик:</strong> Высокий геометрический коэффициент <span class="font-mono-num text-tealbrand-400">K</span> подтверждает компактность оболочки и энергоэффективность формы, но <em>не гарантирует</em> достаточную инсоляцию, воздухообмен или эргономику планировки (например, глухой бункер кубической формы имеет высокий K = 0.5236, но непригоден для жизни). Поэтому каждый показатель анализируется независимо.
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Форма параметров квартиры/помещения -->
+        <div class="lg:col-span-5 bg-white rounded-xl border border-borderlight p-5 sm:p-6 space-y-4">
+          <h2 class="text-base font-bold text-navy-800 border-b border-borderlight pb-3">Параметры исследуемого жилья</h2>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Коэффициент K (геометрия)</label>
+              <input id="an-k" type="number" step="0.0001" min="0.0001" max="1" value="0.3851" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Общая площадь пола (м²)</label>
+              <input id="an-area" type="number" step="0.1" min="1" value="48" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Количество жилых комнат</label>
+              <input id="an-rooms" type="number" step="1" min="1" max="20" value="2" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Число проживающих (чел.)</label>
+              <input id="an-residents" type="number" step="1" min="1" max="20" value="2" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Факт. высота потолков (м)</label>
+              <input id="an-height" type="number" step="0.05" min="1.5" max="10" value="2.8" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Требуемый минимум (м)</label>
+              <input id="an-min-height" type="number" step="0.05" min="2.0" max="5" value="2.7" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Количество окон (шт.)</label>
+              <input id="an-windows" type="number" step="1" min="0" max="30" value="3" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Площадь остекления (м²)</label>
+              <input id="an-window-area" type="number" step="0.1" min="0" max="100" value="6.8" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Ориентация окон</label>
+              <select id="an-orientation" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight text-sm bg-white">
+                <option value="south-east">Юго-Восток / Юг (оптимально)</option>
+                <option value="east-west">Восток / Запад (норма)</option>
+                <option value="multi">Двусторонняя (распашонка)</option>
+                <option value="north">Север (дефицит прямой инсоляции)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Освещённость (люкс / оценка)</label>
+              <select id="an-light-level" class="an-input w-full px-3 py-2 rounded-lg border border-borderlight text-sm bg-white">
+                <option value="high">Высокая (≥ 300 лк в жилой зоне)</option>
+                <option value="normal" selected>Нормативная (150–300 лк)</option>
+                <option value="low">Пониженная (&lt; 150 лк)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Правая часть: Независимая диагностика и настраиваемый индекс -->
+        <div class="lg:col-span-7 space-y-5">
+          <!-- Независимая диагностика по каждому показателю -->
+          <div class="bg-white rounded-xl border border-borderlight p-5 sm:p-6 space-y-4">
+            <h2 class="text-base font-bold text-navy-800 border-b border-borderlight pb-3">Независимая аналитическая оценка показателей</h2>
+            <div id="analysis-diagnostics-list" class="space-y-3"></div>
+          </div>
+
+          <!-- Настраиваемый пользователем Комплексный индекс -->
+          <div class="bg-white rounded-xl border border-borderlight p-5 sm:p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-borderlight pb-3">
+              <div>
+                <h2 class="text-base font-bold text-navy-800">Пользовательский комплексный индекс комфорта (I<sub>компл</sub>)</h2>
+                <p class="text-xs text-slate-500">Вы сами задаёте приоритеты критериев. Веса автоматически нормализуются к 100%.</p>
+              </div>
+              <div class="bg-navy-800 text-white px-4 py-2 rounded-xl text-center">
+                <div class="text-[10px] uppercase tracking-wider text-tealbrand-400">Индекс I<sub>компл</sub></div>
+                <div id="an-composite-score" class="font-mono-num text-2xl font-extrabold">0.000</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div>
+                <div class="flex justify-between font-medium mb-1">
+                  <span>Вес геометрии (K):</span>
+                  <span class="font-mono-num font-bold text-navy-800"><span id="w-geo-val">40</span>% (норм. <span id="w-geo-norm">40%</span>)</span>
+                </div>
+                <input id="w-geo" type="range" min="0" max="100" value="40" class="an-weight w-full accent-tealbrand-600" />
+              </div>
+              <div>
+                <div class="flex justify-between font-medium mb-1">
+                  <span>Вес естественного освещения:</span>
+                  <span class="font-mono-num font-bold text-navy-800"><span id="w-light-val">25</span>% (норм. <span id="w-light-norm">25%</span>)</span>
+                </div>
+                <input id="w-light" type="range" min="0" max="100" value="25" class="an-weight w-full accent-tealbrand-600" />
+              </div>
+              <div>
+                <div class="flex justify-between font-medium mb-1">
+                  <span>Вес высоты потолков:</span>
+                  <span class="font-mono-num font-bold text-navy-800"><span id="w-height-val">20</span>% (норм. <span id="w-height-norm">20%</span>)</span>
+                </div>
+                <input id="w-height" type="range" min="0" max="100" value="20" class="an-weight w-full accent-tealbrand-600" />
+              </div>
+              <div>
+                <div class="flex justify-between font-medium mb-1">
+                  <span>Вес удельной площади на чел.:</span>
+                  <span class="font-mono-num font-bold text-navy-800"><span id="w-space-val">15</span>% (норм. <span id="w-space-norm">15%</span>)</span>
+                </div>
+                <input id="w-space" type="range" min="0" max="100" value="15" class="an-weight w-full accent-tealbrand-600" />
+              </div>
+            </div>
+
+            <div class="bg-surface rounded-lg p-3.5 border border-borderlight text-xs text-slate-600">
+              <strong class="text-navy-800">Методика расчёта I<sub>компл</sub>:</strong>
+              <span class="font-mono-num block mt-1 text-navy-800" id="an-formula-breakdown">
+                I_компл = w₁·(K / 0.5236) + w₂·C_осв + w₃·C_выс + w₄·C_площ
+              </span>
+              <span class="block mt-1 text-[11px] text-slate-500">
+                Где геометрическая составляющая нормирована относительно эталонного куба (<span class="font-mono-num">K_куб = π/6 ≈ 0.5236</span>, ограничено 1.0), освещённость — по строительному минимуму остекления 1:8 (12.5% от площади пола), высота — относительно заданного пользователем порога, удельная площадь — относительно социальной нормы 18 м²/чел.
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- РАЗДЕЛ 4: ИНТЕРАКТИВНОЕ 3D-МОДЕЛИРОВАНИЕ (THREE.JS)                   -->
+    <!-- ===================================================================== -->
+    <section id="section-model3d" class="section-view space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-800">Интерактивное 3D-моделирование помещения</h1>
+          <p class="text-sm text-slate-600 mt-1">WebGL-визуализация в реальном масштабе с мгновенным пересчётом геометрии при изменении размеров</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="set3DCameraPreset('iso')" class="text-xs px-3 py-2 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 font-medium text-navy-800">Изометрия</button>
+          <button onclick="set3DCameraPreset('top')" class="text-xs px-3 py-2 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 font-medium text-navy-800">Сверху</button>
+          <button onclick="set3DCameraPreset('front')" class="text-xs px-3 py-2 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 font-medium text-navy-800">Спереди</button>
+          <button onclick="set3DCameraPreset('side')" class="text-xs px-3 py-2 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 font-medium text-navy-800">Сбоку</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- 3D Вьюпорт -->
+        <div class="lg:col-span-8 space-y-3">
+          <div id="three-canvas-container" class="border border-borderlight shadow-sm">
+            <!-- Плавающий оверлей с показателями -->
+            <div class="absolute top-3 left-3 z-10 bg-navy-900/85 backdrop-blur-xs text-white px-3.5 py-2.5 rounded-xl border border-white/10 text-xs pointer-events-none">
+              <div class="font-bold text-tealbrand-400" id="m3d-title">Контрольное помещение</div>
+              <div class="font-mono-num mt-1 space-y-0.5 text-[11px]">
+                <div>V = <span id="m3d-vol" class="text-white font-semibold">134.40</span> м³</div>
+                <div>S = <span id="m3d-area" class="text-white font-semibold">174.40</span> м²</div>
+                <div>K = <span id="m3d-k" class="text-tealbrand-400 font-bold">0.3851</span></div>
+              </div>
+            </div>
+            <div class="absolute bottom-3 right-3 z-10 bg-navy-900/75 text-slate-300 px-3 py-1.5 rounded-lg text-[11px] pointer-events-none">
+              ЛКМ / Палец: вращение 360° • Колесо / Щипок: масштаб
+            </div>
+          </div>
+
+          <!-- Переключатели слоёв 3D модели -->
+          <div class="bg-white rounded-xl border border-borderlight p-3.5 flex flex-wrap items-center gap-4 text-xs font-medium text-navy-800">
+            <span class="text-slate-400 uppercase tracking-wider text-[11px] font-bold">Отображение элементов:</span>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="m3d-show-walls" type="checkbox" checked onchange="rebuild3DScene()" class="rounded text-tealbrand-600" />
+              Стены
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="m3d-show-floor" type="checkbox" checked onchange="rebuild3DScene()" class="rounded text-tealbrand-600" />
+              Пол
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="m3d-show-ceiling" type="checkbox" onchange="rebuild3DScene()" class="rounded text-tealbrand-600" />
+              Потолок
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="m3d-show-edges" type="checkbox" checked onchange="rebuild3DScene()" class="rounded text-tealbrand-600" />
+              Каркас рёбер
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="m3d-show-dims" type="checkbox" checked onchange="rebuild3DScene()" class="rounded text-tealbrand-600" />
+              Размерные линии и подписи
+            </label>
+          </div>
+        </div>
+
+        <!-- Панель управления размерами прямо в 3D -->
+        <div class="lg:col-span-4 bg-white rounded-xl border border-borderlight p-5 space-y-4">
+          <h2 class="text-base font-bold text-navy-800 border-b border-borderlight pb-3">Параметры 3D-объекта (м)</h2>
+          <p class="text-xs text-slate-500">Изменение размеров синхронизируется с калькулятором и перестраивает модель в реальном времени.</p>
+
+          <div id="m3d-controls-box" class="space-y-4">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-700">Длина (a):</span>
+                <span class="font-mono-num font-bold text-navy-800"><span id="m3d-val-a">8.0</span> м</span>
+              </div>
+              <input id="m3d-range-a" type="range" min="1" max="30" step="0.1" value="8" oninput="updateFrom3DSlider('a', this.value)" class="w-full accent-tealbrand-600" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-700">Ширина (b):</span>
+                <span class="font-mono-num font-bold text-navy-800"><span id="m3d-val-b">6.0</span> м</span>
+              </div>
+              <input id="m3d-range-b" type="range" min="1" max="30" step="0.1" value="6" oninput="updateFrom3DSlider('b', this.value)" class="w-full accent-tealbrand-600" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-700">Высота (h):</span>
+                <span class="font-mono-num font-bold text-navy-800"><span id="m3d-val-h">2.8</span> м</span>
+              </div>
+              <input id="m3d-range-h" type="range" min="1.5" max="15" step="0.1" value="2.8" oninput="updateFrom3DSlider('h', this.value)" class="w-full accent-tealbrand-600" />
+            </div>
+          </div>
+
+          <div id="m3d-controls-cube" class="hidden space-y-4">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-700">Ребро куба (a):</span>
+                <span class="font-mono-num font-bold text-navy-800"><span id="m3d-val-cube-a">4.0</span> м</span>
+              </div>
+              <input id="m3d-range-cube-a" type="range" min="1" max="25" step="0.1" value="4" oninput="updateFrom3DSlider('cube-a', this.value)" class="w-full accent-tealbrand-600" />
+            </div>
+          </div>
+
+          <div id="m3d-controls-cylinder" class="hidden space-y-4">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-700">Радиус (r):</span>
+                <span class="font-mono-num font-bold text-navy-800"><span id="m3d-val-cyl-r">3.5</span> м</span>
+              </div>
+              <input id="m3d-range-cyl-r" type="range" min="0.5" max="15" step="0.1" value="3.5" oninput="updateFrom3DSlider('cyl-r', this.value)" class="w-full accent-tealbrand-600" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-medium text-slate-700">Высота (h):</span>
+                <span class="font-mono-num font-bold text-navy-800"><span id="m3d-val-cyl-h">3.0</span> м</span>
+              </div>
+              <input id="m3d-range-cyl-h" type="range" min="1.5" max="15" step="0.1" value="3.0" oninput="updateFrom3DSlider('cyl-h', this.value)" class="w-full accent-tealbrand-600" />
+            </div>
+          </div>
+
+          <div id="m3d-controls-complex" class="hidden bg-surface rounded-lg p-3.5 border border-borderlight text-xs text-slate-600">
+            Отображается составная многоблочная 3D-конфигурация из калькулятора. Для изменения координат и размеров отдельных блоков перейдите в калькулятор.
+          </div>
+
+          <div class="pt-3 border-t border-borderlight">
+            <button onclick="navigateTo('calculator')" class="w-full py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 text-white text-xs font-semibold transition-colors">
+              Вернуться к точным полям ввода
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- РАЗДЕЛ 5: СРАВНЕНИЕ ЖИЛЬЯ                                             -->
+    <!-- ===================================================================== -->
+    <section id="section-comparison" class="section-view space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-800">Сравнительный анализ объектов жилья</h1>
+          <p class="text-sm text-slate-600 mt-1">Сопоставление геометрической компактности, объёма и площади ограждающих конструкций</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="importHistoryToComparison()" class="text-xs px-3.5 py-2.5 rounded-xl bg-white border border-borderlight hover:border-tealbrand-600 font-semibold text-navy-800">
+            Импортировать из истории
+          </button>
+          <button onclick="clearComparisonList()" class="text-xs px-3.5 py-2.5 rounded-xl bg-white border border-borderlight hover:border-red-500 font-semibold text-red-600">
+            Очистить список
+          </button>
+        </div>
+      </div>
+
+      <!-- Форма быстрого добавления объекта в сравнение -->
+      <div class="bg-white rounded-xl border border-borderlight p-5">
+        <h2 class="text-sm font-bold text-navy-800 mb-3">Добавить объект для сравнения</h2>
+        <form id="comp-add-form" onsubmit="handleAddComparisonObject(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Название объекта *</label>
+            <input id="comp-name" type="text" required placeholder="Например: Вариант А (Студия)" class="w-full px-3 py-2 rounded-lg border border-borderlight text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Длина a (м) *</label>
+            <input id="comp-a" type="number" step="any" min="0.1" required placeholder="8.0" class="w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Ширина b (м) *</label>
+            <input id="comp-b" type="number" step="any" min="0.1" required placeholder="6.0" class="w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Высота h (м) *</label>
+            <input id="comp-h" type="number" step="any" min="0.1" required placeholder="2.8" class="w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+          </div>
+          <div>
+            <button type="submit" class="w-full py-2 px-4 rounded-lg bg-tealbrand-600 hover:bg-tealbrand-700 text-white font-semibold text-sm transition-colors">
+              + Добавить
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Сравнительная таблица с сортировкой -->
+      <div class="bg-white rounded-xl border border-borderlight overflow-hidden">
+        <div class="p-4 border-b border-borderlight flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm font-bold text-navy-800">Сравнительная таблица объектов (<span id="comp-count">0</span>)</div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-slate-500">Сортировка:</span>
+            <select id="comp-sort" onchange="renderComparisonSection()" class="px-2.5 py-1.5 rounded-lg border border-borderlight bg-white font-medium">
+              <option value="k-desc">По убыванию коэффициента K</option>
+              <option value="k-asc">По возрастанию коэффициента K</option>
+              <option value="v-desc">По убыванию объёма V</option>
+              <option value="s-desc">По убыванию площади S</option>
+              <option value="floor-desc">По площади пола</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-surface border-b border-borderlight text-slate-600 text-xs uppercase">
+                <th class="p-3.5 text-center w-10">Выбор</th>
+                <th class="p-3.5">Объект</th>
+                <th class="p-3.5">Форма и размеры</th>
+                <th class="p-3.5 text-right">Объём V (м³)</th>
+                <th class="p-3.5 text-right">Площадь S (м²)</th>
+                <th class="p-3.5 text-right">Коэф. K</th>
+                <th class="p-3.5 text-right">Откл. (1−K)</th>
+                <th class="p-3.5 text-right">Действия</th>
+              </tr>
+            </thead>
+            <tbody id="comp-table-body" class="divide-y divide-borderlight"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Аналитическое парное/множественное сравнение выбранных объектов -->
+      <div id="comp-diff-panel" class="hidden bg-navy-800 text-white rounded-xl p-5 sm:p-6 space-y-3">
+        <div class="text-xs uppercase tracking-wider text-tealbrand-400 font-bold">Аналитическое сопоставление выбранных объектов</div>
+        <div id="comp-diff-content" class="text-sm text-slate-200 leading-relaxed space-y-2"></div>
+      </div>
+
+      <!-- Интерактивные диаграммы Chart.js -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl border border-borderlight p-5">
+          <h3 class="text-sm font-bold text-navy-800 mb-3">Сравнение коэффициента комфортности K</h3>
+          <div class="h-64">
+            <canvas id="comp-chart-k"></canvas>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl border border-borderlight p-5">
+          <h3 class="text-sm font-bold text-navy-800 mb-3">Сравнение объёма V (м³) и площади оболочки S (м²)</h3>
+          <div class="h-64">
+            <canvas id="comp-chart-vs"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- РАЗДЕЛ 6: АВТОМАТИЗИРОВАННЫЙ ПОДБОР ЖИЛЬЯ                             -->
+    <!-- ===================================================================== -->
+    <section id="section-selection" class="section-view space-y-6">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-800">Автоматизированный подбор жилья по критериям</h1>
+        <p class="text-sm text-slate-600 mt-1">Поиск и ранжирование выполняются строго среди реальных объектов, добавленных вами в базу данных платформы</p>
+      </div>
+
+      <!-- Панель фильтров -->
+      <div class="bg-white rounded-xl border border-borderlight p-5 sm:p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-navy-800 mb-1">Площадь пола от (м²)</label>
+            <input id="sel-area-min" type="number" step="1" min="0" placeholder="0" class="w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-navy-800 mb-1">Площадь пола до (м²)</label>
+            <input id="sel-area-max" type="number" step="1" min="0" placeholder="Любая" class="w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-navy-800 mb-1">Мин. высота потолков (м)</label>
+            <input id="sel-height-min" type="number" step="0.1" min="0" placeholder="2.5" class="w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-navy-800 mb-1">Минимальный коэффициент K</label>
+            <input id="sel-k-min" type="number" step="0.01" min="0" max="1" placeholder="0.35" class="w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-navy-800 mb-1">Количество комнат (минимум)</label>
+            <select id="sel-rooms-min" class="w-full px-3 py-2 rounded-lg border border-borderlight text-sm bg-white">
+              <option value="0">Любое количество</option>
+              <option value="1">Не менее 1 комнаты</option>
+              <option value="2">Не менее 2 комнат</option>
+              <option value="3">Не менее 3 комнат</option>
+              <option value="4">Не менее 4 комнат</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-navy-800 mb-1">Предпочтительная форма</label>
+            <select id="sel-shape" class="w-full px-3 py-2 rounded-lg border border-borderlight text-sm bg-white">
+              <option value="any">Все геометрические формы</option>
+              <option value="box">Прямоугольный параллелепипед</option>
+              <option value="cube">Куб</option>
+              <option value="cylinder">Цилиндр</option>
+              <option value="complex">Сложная форма</option>
+            </select>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="runHousingSelection()" class="flex-1 py-2.5 px-4 rounded-xl bg-tealbrand-600 hover:bg-tealbrand-700 text-white font-semibold text-sm transition-colors">
+              Выполнить подбор
+            </button>
+            <button onclick="resetSelectionFilters()" class="py-2.5 px-3 rounded-xl bg-surface border border-borderlight hover:border-navy-800 text-xs font-semibold text-navy-800">
+              Сброс
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Результаты подбора -->
+      <div id="selection-results-container" class="space-y-4"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- РАЗДЕЛ 7: ЭКСПЕРИМЕНТЫ (ПАРАМЕТРИЧЕСКОЕ ИССЛЕДОВАНИЕ)                 -->
+    <!-- ===================================================================== -->
+    <section id="section-experiments" class="section-view space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-800">Научные параметрические эксперименты</h1>
+          <p class="text-sm text-slate-600 mt-1">Исследование функциональной зависимости коэффициента K от изменения геометрических размеров помещения</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="exportExperimentData('csv')" class="text-xs px-3.5 py-2.5 rounded-xl bg-white border border-borderlight hover:border-navy-800 font-semibold text-navy-800">
+            Скачать CSV
+          </button>
+          <button onclick="exportExperimentData('xlsx')" class="text-xs px-3.5 py-2.5 rounded-xl bg-tealbrand-600 hover:bg-tealbrand-700 font-semibold text-white">
+            Скачать Excel (.xlsx)
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Настройки эксперимента -->
+        <div class="lg:col-span-4 bg-white rounded-xl border border-borderlight p-5 space-y-4">
+          <h2 class="text-base font-bold text-navy-800 border-b border-borderlight pb-3">Параметры эксперимента</h2>
+
+          <div>
+            <label class="block text-xs font-semibold text-navy-800 mb-1">Базовая форма</label>
+            <select id="exp-shape" onchange="updateExperimentControls()" class="w-full px-3 py-2 rounded-lg border border-borderlight text-sm bg-white">
+              <option value="box">Прямоугольный параллелепипед (a, b, h)</option>
+              <option value="cylinder">Цилиндр (r, h)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-navy-800 mb-1">Варьируемый параметр (ось X)</label>
+            <select id="exp-var-param" onchange="updateExperimentControls()" class="w-full px-3 py-2 rounded-lg border border-borderlight text-sm bg-white">
+              <option value="a">Длина помещения a (м)</option>
+              <option value="b">Ширина помещения b (м)</option>
+              <option value="h">Высота потолков h (м)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">От (м)</label>
+              <input id="exp-start" type="number" step="0.1" min="0.1" value="2.0" class="w-full px-2.5 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">До (м)</label>
+              <input id="exp-end" type="number" step="0.1" min="0.2" value="20.0" class="w-full px-2.5 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Шагов</label>
+              <input id="exp-steps" type="number" step="1" min="5" max="100" value="19" class="w-full px-2.5 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+          </div>
+
+          <div id="exp-fixed-params" class="space-y-3 pt-2 border-t border-borderlight">
+            <!-- Генерируется динамически -->
+          </div>
+
+          <button onclick="runExperiment()" class="w-full py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 text-white font-semibold text-sm transition-colors">
+            Построить график и таблицу
+          </button>
+
+          <div id="exp-optimum-box" class="bg-tealbrand-50 border border-tealbrand-600/30 rounded-xl p-3.5 text-xs text-navy-800">
+            <!-- Вывод найденного экстремума -->
+          </div>
+        </div>
+
+        <!-- График и таблица точек -->
+        <div class="lg:col-span-8 space-y-5">
+          <div class="bg-white rounded-xl border border-borderlight p-5">
+            <h3 class="text-sm font-bold text-navy-800 mb-3">График зависимости K от варьируемого параметра</h3>
+            <div class="h-72">
+              <canvas id="experiment-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-borderlight overflow-hidden">
+            <div class="p-4 border-b border-borderlight text-sm font-bold text-navy-800">
+              Таблица расчётных точек эксперимента
+            </div>
+            <div class="overflow-x-auto max-h-72">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-surface border-b border-borderlight sticky top-0">
+                  <tr class="text-slate-600 uppercase">
+                    <th class="p-3">Шаг</th>
+                    <th class="p-3" id="exp-th-param">Параметр (м)</th>
+                    <th class="p-3 text-right">Объём V (м³)</th>
+                    <th class="p-3 text-right">Площадь S (м²)</th>
+                    <th class="p-3 text-right">Коэффициент K</th>
+                    <th class="p-3 text-right">Отклонение (1−K)</th>
+                  </tr>
+                </thead>
+                <tbody id="exp-table-body" class="divide-y divide-borderlight font-mono-num"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- РАЗДЕЛ 8: ИСТОРИЯ РАСЧЁТОВ И БИБЛИОТЕКА ОБЪЕКТОВ                      -->
+    <!-- ===================================================================== -->
+    <section id="section-history" class="section-view space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-800">История расчётов и библиотека объектов</h1>
+          <p class="text-sm text-slate-600 mt-1">Локальная база данных (localStorage) исследованных помещений с возможностью повторного открытия и экспорта</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="exportAllHistory('csv')" class="text-xs px-3 py-2 rounded-xl bg-white border border-borderlight hover:border-navy-800 font-semibold text-navy-800">Экспорт CSV</button>
+          <button onclick="exportAllHistory('xlsx')" class="text-xs px-3 py-2 rounded-xl bg-tealbrand-600 hover:bg-tealbrand-700 font-semibold text-white">Экспорт Excel</button>
+          <button onclick="confirmClearHistory()" class="text-xs px-3 py-2 rounded-xl bg-white border border-borderlight hover:border-red-500 font-semibold text-red-600">Очистить базу</button>
+        </div>
+      </div>
+
+      <div id="history-list-container" class="space-y-3"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- РАЗДЕЛ 9: О ПРОЕКТЕ                                                   -->
+    <!-- ===================================================================== -->
+    <section id="section-about" class="section-view space-y-6">
+      <div class="bg-white rounded-2xl border border-borderlight p-6 sm:p-8 space-y-6">
+        <div class="border-b border-borderlight pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-tealbrand-600">Паспорт научного исследования</span>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-800 mt-1">«Исследование геометрического определения коэффициента комфортного жилья»</h1>
+          </div>
+          <button onclick="downloadStandaloneHTML()" class="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 text-white text-xs font-semibold transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Скачать index.html для GitHub Pages
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-slate-600 leading-relaxed">
+          <div class="space-y-3">
+            <h2 class="text-lg font-bold text-navy-800">1. Цель и задачи исследования</h2>
+            <p>
+              <strong>Цель работы:</strong> разработка и программная реализация объективного математического метода оценки пространственно-геометрической компактности жилых помещений на основе трёхмерного изопериметрического критерия.
+            </p>
+            <ul class="list-disc pl-5 space-y-1.5">
+              <li>Формализация расчёта объёма <span class="font-mono-num">V</span> и замкнутой площади ограждающей оболочки <span class="font-mono-num">S</span> для стандартных и многоблочных планировок.</li>
+              <li>Автоматизация вычисления безразмерного коэффициента комфортности <span class="font-mono-num">K ∈ (0, 1]</span>.</li>
+              <li>Создание интерактивной 3D-среды визуализации и модуля параметрических экспериментов.</li>
+              <li>Разделение чисто геометрического критерия компактности и бытовых санитарно-эргономических норм (освещённость, высота, удельная площадь).</li>
+            </ul>
+          </div>
+
+          <div class="space-y-3">
+            <h2 class="text-lg font-bold text-navy-800">2. Математическая модель</h2>
+            <p>
+              Согласно классическому изопериметрическому неравенству в евклидовом пространстве <span class="font-mono-num">ℝ³</span>, для любого тела объёма <span class="font-mono-num">V</span> с площадью поверхности <span class="font-mono-num">S</span> выполняется соотношение:
+            </p>
+            <div class="bg-surface border border-borderlight rounded-xl p-4 font-mono-num text-navy-800 text-xs sm:text-sm">
+              S³ ≥ 36πV²  ⇒  K = 36πV² / S³ ≤ 1
+            </div>
+            <p>
+              Коэффициент <span class="font-mono-num">K</span> инвариантен относительно масштабирования (подобия) фигуры: при пропорциональном увеличении всех линейных размеров в <span class="font-mono-num">λ</span> раз объём растёт как <span class="font-mono-num">λ³</span>, квадрат объёма — как <span class="font-mono-num">λ⁶</span>, а куб площади — также как <span class="font-mono-num">λ⁶</span>. Таким образом, <span class="font-mono-num">K</span> характеризует <strong>чистую геометрическую пропорциональность</strong> помещения.
+            </p>
+          </div>
+        </div>
+
+        <div class="border-t border-borderlight pt-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div class="p-4 rounded-xl bg-surface border border-borderlight">
+            <div class="font-bold text-navy-800 text-sm mb-1">Архитектура платформы</div>
+            <p class="text-slate-600 leading-relaxed">Модульное однофайловое приложение (HTML5 / ES6+ / Tailwind CSS / Three.js / Chart.js / SheetJS / jsPDF) с локальным хранением данных в localStorage и поддержкой офлайн-установки PWA.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-surface border border-borderlight">
+            <div class="font-bold text-navy-800 text-sm mb-1">Верификация точности</div>
+            <p class="text-slate-600 leading-relaxed">Все вычисления производятся в формате чисел с плавающей точкой двойной точности (IEEE 754) с округлением исключительно на этапе вывода пользователю.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-surface border border-borderlight">
+            <div class="font-bold text-navy-800 text-sm mb-1">Публикация на GitHub Pages</div>
+            <p class="text-slate-600 leading-relaxed">Файл полностью самодостаточен: загрузите его в корень репозитория GitHub под именем <code>index.html</code> и активируйте GitHub Pages в настройках репозитория.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ПОДВАЛ -->
+  <footer class="bg-white border-t border-borderlight py-5 px-4 sm:px-6 mt-auto">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <div class="flex items-center gap-2">
+        <span class="font-display font-bold text-navy-800">QOLAY HOME</span>
+        <span>• Научно-исследовательская веб-платформа</span>
+      </div>
+      <div>Формула изопериметрического анализа: <span class="font-mono-num text-navy-800 font-semibold">K = 36πV² / S³</span></div>
+    </div>
+  </footer>
+
+  <!-- СКРЫТЫЙ КОНТЕЙНЕР ДЛЯ ГЕНЕРАЦИИ PDF-ОТЧЁТА -->
+  <div id="pdf-render-sandbox"></div>
+
+  <!-- ======================================================================= -->
+  <!-- ОСНОВНОЙ JAVASCRIPT МОДУЛЬ ПЛАТФОРМЫ QOLAY HOME                         -->
+  <!-- ======================================================================= -->
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // 1. ГЛОБАЛЬНОЕ СОСТОЯНИЕ И УТИЛИТЫ
+    // =========================================================================
+    const STORAGE_KEY_HISTORY = 'qolay_home_history_v1';
+    const STORAGE_KEY_COMPARISON = 'qolay_home_comparison_v1';
+
+    const state = {
+      activeSection: 'home',
+      calcShape: 'box', // 'box' | 'cube' | 'cylinder' | 'complex'
+      complexBlocks: [
+        { id: 1, name: 'Жилая зона', a: 6, b: 5, h: 2.8, x: 0, y: 0, z: 0 },
+        { id: 2, name: 'Кухня-ниша', a: 4, b: 3, h: 2.8, x: 6, y: 0, z: 0 }
+      ],
+      currentCalc: null,
+      history: [],
+      comparisonList: [],
+      selectedForDiff: new Set(),
+      experimentResults: [],
+      charts: {
+        compK: null,
+        compVS: null,
+        experiment: null
+      },
+      three: {
+        initialized: false,
+        scene: null,
+        camera: null,
+        renderer: null,
+        roomGroup: null,
+        spherical: { radius: 18, theta: Math.PI / 4, phi: Math.PI / 3 },
+        target: new THREE.Vector3(0, 1.4, 0),
+        isDragging: false,
+        prevMouse: { x: 0, y: 0 }
+      }
+    };
+
+    const UNIT_FACTORS = {
+      m: 1,
+      cm: 0.01,
+      mm: 0.001
+    };
+
+    const SHAPE_LABELS = {
+      box: 'Прямоугольный параллелепипед',
+      cube: 'Куб',
+      cylinder: 'Цилиндр',
+      complex: 'Сложная многоблочная форма'
+    };
+
+    const OBJECT_TYPE_LABELS = {
+      room: 'Отдельная комната',
+      apartment: 'Квартира',
+      house: 'Частный дом',
+      complex: 'Помещение сложной геометрической формы'
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-navy-800 border-tealbrand-500 text-white',
+        error: 'bg-red-900 border-red-500 text-white',
+        info: 'bg-navy-800 border-navy-600 text-white'
+      };
+      el.className = `pointer-events-auto border-l-4 px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${message}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    function openModal(title, bodyHTML, buttons = []) {
+      const modal = document.getElementById('custom-modal');
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHTML;
+      const footer = document.getElementById('modal-footer');
+      footer.innerHTML = '';
+      buttons.forEach(btn => {
+        const b = document.createElement('button');
+        b.className = btn.className || 'px-4 py-2 rounded-lg text-xs font-semibold bg-navy-800 text-white';
+        b.textContent = btn.text;
+        b.onclick = () => {
+          if (btn.onClick) btn.onClick();
+          closeModal();
+        };
+        footer.appendChild(b);
+      });
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('custom-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('modal-close-btn').onclick = closeModal;
+
+    function formatNum(num, digits = 4) {
+      if (!Number.isFinite(num)) return '—';
+      return num.toFixed(digits);
+    }
+
+    // =========================================================================
+    // 2. НАВИГАЦИЯ МЕЖДУ РАЗДЕЛАМИ
+    // =========================================================================
+    function navigateTo(sectionId) {
+      state.activeSection = sectionId;
+      document.querySelectorAll('.section-view').forEach(sec => sec.classList.remove('active'));
+      const target = document.getElementById(`section-${sectionId}`);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.nav-link').forEach(link => {
+        if (link.dataset.nav === sectionId) {
+          link.classList.add('active');
+        } else {
+          link.classList.remove('active');
+        }
+      });
+
+      // Закрываем мобильное меню при переходе
+      document.getElementById('mobile-nav').classList.add('hidden');
+
+      // Инициализация специфических модулей при открытии
+      if (sectionId === 'model3d') {
+        init3DScene();
+        sync3DControlsWithCalc();
+        rebuild3DScene();
+      } else if (sectionId === 'comparison') {
+        renderComparisonSection();
+      } else if (sectionId === 'selection') {
+        runHousingSelection();
+      } else if (sectionId === 'experiments') {
+        runExperiment();
+      } else if (sectionId === 'history') {
+        renderHistorySection();
+      } else if (sectionId === 'analysis') {
+        runComprehensiveAnalysis();
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    document.getElementById('mobile-menu-toggle').addEventListener('click', () => {
+      document.getElementById('mobile-nav').classList.toggle('hidden');
+    });
+
+    // =========================================================================
+    // 3. МАТЕМАТИЧЕСКОЕ ЯДРО (ТОЧНЫЕ РАСЧЁТЫ В DOUBLE PRECISION)
+    // =========================================================================
+    function computeIsoperimetricK(V, S) {
+      if (V <= 0 || S <= 0 || !Number.isFinite(V) || !Number.isFinite(S)) {
+        return { valid: false, error: 'Объём и площадь поверхности должны быть строго положительными числами.' };
+      }
+      const K = (36 * Math.PI * V * V) / (S * S * S);
+      // Допуск 1e-12 на машинную погрешность для идеальной сферы
+      if (K <= 0 || K > 1 + 1e-12) {
+        return {
+          valid: false,
+          K,
+          error: `Нарушено фундаментальное изопериметрическое неравенство (получено K = ${K.toFixed(6)} > 1). Для любой корректной замкнутой поверхности в ℝ³ значение K обязано лежать в интервале (0, 1]. Проверьте корректность исходных размеров.`
+        };
+      }
+      const clampedK = Math.min(1, K);
+      const deviation = 1 - clampedK;
+      const cubeRef = Math.PI / 6; // ≈ 0.5235987755982988
+      return {
+        valid: true,
+        V,
+        S,
+        K: clampedK,
+        deviation,
+        deviationPct: deviation * 100,
+        cubeRatioPct: (clampedK / cubeRef) * 100
+      };
+    }
+
+    /**
+     * Алгоритм объединения прямоугольных параллелепипедов в ℝ³
+     * Блок задаётся (a, b, h) по осям (X, Y, Z) и точкой минимума (x, y, z)
+     */
+    function computeComplexGeometry(blocks) {
+      if (!blocks || blocks.length === 0) {
+        return { valid: false, error: 'Добавьте хотя бы один прямоугольный блок для расчёта сложной формы.' };
+      }
+
+      const EPS = 1e-7;
+      let totalV = 0;
+      let sumIndividualS = 0;
+      let totalSharedArea = 0;
+      let floorArea = 0;
+      let maxHeight = 0;
+
+      // Проверка валидности каждого блока
+      for (let i = 0; i < blocks.length; i++) {
+        const blk = blocks[i];
+        if (blk.a <= 0 || blk.b <= 0 || blk.h <= 0 || !Number.isFinite(blk.a) || !Number.isFinite(blk.b) || !Number.isFinite(blk.h)) {
+          return { valid: false, error: `Блок №${i + 1} («${blk.name}»): все линейные размеры (a, b, h) должны быть строго больше нуля.` };
+        }
+        if (!Number.isFinite(blk.x) || !Number.isFinite(blk.y) || !Number.isFinite(blk.z)) {
+          return { valid: false, error: `Блок №${i + 1} («${blk.name}»): координаты (x, y, z) должны быть корректными числами.` };
+        }
+        totalV += blk.a * blk.b * blk.h;
+        sumIndividualS += 2 * (blk.a * blk.b + blk.a * blk.h + blk.b * blk.h);
+        floorArea += blk.a * blk.b;
+        if (blk.h > maxHeight) maxHeight = blk.h;
+      }
+
+      // Граф смежности для проверки связности сложного помещения
+      const adj = Array.from({ length: blocks.length }, () => []);
+      const sharedDetails = [];
+
+      const overlap1D = (min1, max1, min2, max2) => Math.max(0, Math.min(max1, max2) - Math.max(min1, min2));
+
+      for (let i = 0; i < blocks.length; i++) {
+        const A = blocks[i];
+        const Ax1 = A.x, Ax2 = A.x + A.a;
+        const Ay1 = A.y, Ay2 = A.y + A.b;
+        const Az1 = A.z, Az2 = A.z + A.h;
+
+        for (let j = i + 1; j < blocks.length; j++) {
+          const B = blocks[j];
+          const Bx1 = B.x, Bx2 = B.x + B.a;
+          const By1 = B.y, By2 = B.y + B.b;
+          const Bz1 = B.z, Bz2 = B.z + B.h;
+
+          const ox = overlap1D(Ax1, Ax2, Bx1, Bx2);
+          const oy = overlap1D(Ay1, Ay2, By1, By2);
+          const oz = overlap1D(Az1, Az2, Bz1, Bz2);
+
+          // 1. Проверка пересечения внутренних объёмов
+          if (ox > EPS && oy > EPS && oz > EPS) {
+            return {
+              valid: false,
+              error: `Обнаружено физическое наложение (пересечение объёмов) между блоком №${i + 1} («${A.name}») и блоком №${j + 1} («${B.name}»). Скорректируйте координаты размещения, чтобы блоки соприкасались гранями, а не накладывались друг на друга.`
+            };
+          }
+
+          // 2. Проверка соприкосновения граней по оси X
+          if ((Math.abs(Ax2 - Bx1) < EPS || Math.abs(Bx2 - Ax1) < EPS) && oy > EPS && oz > EPS) {
+            const area = oy * oz;
+            totalSharedArea += area;
+            adj[i].push(j);
+            adj[j].push(i);
+            sharedDetails.push(`Блок ${i + 1} ↔ Блок ${j + 1} (по оси X): ${area.toFixed(4)} м²`);
+          }
+          // По оси Y
+          else if ((Math.abs(Ay2 - By1) < EPS || Math.abs(By2 - Ay1) < EPS) && ox > EPS && oz > EPS) {
+            const area = ox * oz;
+            totalSharedArea += area;
+            adj[i].push(j);
+            adj[j].push(i);
+            sharedDetails.push(`Блок ${i + 1} ↔ Блок ${j + 1} (по оси Y): ${area.toFixed(4)} м²`);
+          }
+          // По оси Z (многоуровневое соприкосновение перекрытий)
+          else if ((Math.abs(Az2 - Bz1) < EPS || Math.abs(Bz2 - Az1) < EPS) && ox > EPS && oy > EPS) {
+            const area = ox * oy;
+            totalSharedArea += area;
+            adj[i].push(j);
+            adj[j].push(i);
+            sharedDetails.push(`Блок ${i + 1} ↔ Блок ${j + 1} (перекрытие Z): ${area.toFixed(4)} м²`);
+          }
+        }
+      }
+
+      // Проверка связности графа (BFS)
+      if (blocks.length > 1) {
+        const visited = new Set([0]);
+        const queue = [0];
+        while (queue.length > 0) {
+          const curr = queue.shift();
+          for (const nxt of adj[curr]) {
+            if (!visited.has(nxt)) {
+              visited.add(nxt);
+              queue.push(nxt);
+            }
+          }
+        }
+        if (visited.size !== blocks.length) {
+          return {
+            valid: false,
+            error: `Части сложного помещения не образуют единого связного пространства (соприкасаются только ${visited.size} из ${blocks.length} блоков). Объедините блоки общими стенами или перекрытиями, так как формула K применима только к единой замкнутой оболочке.`
+          };
+        }
+      }
+
+      // Внешняя площадь оболочки: из суммы площадей блоков вычитаем удвоенную площадь общих внутренних перегородок
+      const externalS = sumIndividualS - 2 * totalSharedArea;
+      const iso = computeIsoperimetricK(totalV, externalS);
+      if (!iso.valid) return iso;
+
+      return {
+        ...iso,
+        sumIndividualS,
+        totalSharedArea,
+        sharedDetails,
+        floorArea,
+        height: maxHeight
+      };
+    }
+
+    // =========================================================================
+    // 4. ЛОГИКА РАЗДЕЛА «КАЛЬКУЛЯТОР»
+    // =========================================================================
+    function setCalculatorShape(shape) {
+      state.calcShape = shape;
+      document.querySelectorAll('.shape-tab-btn').forEach(btn => {
+        if (btn.dataset.shape === shape) {
+          btn.classList.add('active', 'border-tealbrand-600', 'bg-tealbrand-50', 'text-tealbrand-700');
+          btn.classList.remove('border-borderlight', 'bg-white', 'text-slate-700');
+        } else {
+          btn.classList.remove('active', 'border-tealbrand-600', 'bg-tealbrand-50', 'text-tealbrand-700');
+          btn.classList.add('border-borderlight', 'bg-white', 'text-slate-700');
+        }
+      });
+
+      document.getElementById('inputs-box').classList.toggle('hidden', shape !== 'box');
+      document.getElementById('inputs-cube').classList.toggle('hidden', shape !== 'cube');
+      document.getElementById('inputs-cylinder').classList.toggle('hidden', shape !== 'cylinder');
+
+      if (document.getElementById('calc-auto-toggle').checked) {
+        runCalculation(false);
+      }
+    }
+
+    document.getElementById('calc-object-type').addEventListener('change', (e) => {
+      const isComplex = e.target.value === 'complex';
+      document.getElementById('shape-selector-wrapper').classList.toggle('hidden', isComplex);
+      document.getElementById('unit-selector-wrapper').classList.toggle('hidden', isComplex);
+      document.getElementById('standard-inputs-container').classList.toggle('hidden', isComplex);
+      document.getElementById('complex-inputs-container').classList.toggle('hidden', !isComplex);
+
+      if (isComplex) {
+        renderComplexBlocksUI();
+      }
+      if (document.getElementById('calc-auto-toggle').checked) {
+        runCalculation(false);
+      }
+    });
+
+    document.getElementById('calc-unit').addEventListener('change', (e) => {
+      const unit = e.target.value;
+      document.querySelectorAll('.unit-label').forEach(el => {
+        el.textContent = unit;
+      });
+      if (document.getElementById('calc-auto-toggle').checked) {
+        runCalculation(false);
+      }
+    });
+
+    document.querySelectorAll('.calc-auto-input').forEach(inp => {
+      inp.addEventListener('input', () => {
+        if (document.getElementById('calc-auto-toggle').checked) {
+          runCalculation(false);
+        }
+      });
+    });
+
+    function renderComplexBlocksUI() {
+      const list = document.getElementById('complex-blocks-list');
+      list.innerHTML = '';
+      state.complexBlocks.forEach((blk, idx) => {
+        const card = document.createElement('div');
+        card.className = 'p-3.5 rounded-xl bg-surface border border-borderlight space-y-2.5';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <input type="text" value="${blk.name}" onchange="updateComplexBlock(${idx}, 'name', this.value)" class="text-xs font-bold text-navy-800 bg-white border border-borderlight rounded-lg px-2.5 py-1.5 w-full" placeholder="Название части" />
+            ${state.complexBlocks.length > 1 ? `
+              <button type="button" onclick="removeComplexBlock(${idx})" class="text-xs text-red-600 hover:bg-red-50 px-2 py-1.5 rounded-lg font-medium shrink-0">Удалить</button>
+            ` : ''}
+          </div>
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-xs">
+            <div>
+              <label class="block text-[10px] text-slate-500">Длина a (м)</label>
+              <input type="number" step="0.1" min="0.1" value="${blk.a}" oninput="updateComplexBlock(${idx}, 'a', parseFloat(this.value))" class="w-full px-2 py-1.5 rounded-md border border-borderlight bg-white font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500">Ширина b (м)</label>
+              <input type="number" step="0.1" min="0.1" value="${blk.b}" oninput="updateComplexBlock(${idx}, 'b', parseFloat(this.value))" class="w-full px-2 py-1.5 rounded-md border border-borderlight bg-white font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500">Высота h (м)</label>
+              <input type="number" step="0.1" min="0.1" value="${blk.h}" oninput="updateComplexBlock(${idx}, 'h', parseFloat(this.value))" class="w-full px-2 py-1.5 rounded-md border border-borderlight bg-white font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500">Сдвиг X (м)</label>
+              <input type="number" step="0.1" value="${blk.x}" oninput="updateComplexBlock(${idx}, 'x', parseFloat(this.value))" class="w-full px-2 py-1.5 rounded-md border border-borderlight bg-white font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500">Сдвиг Y (м)</label>
+              <input type="number" step="0.1" value="${blk.y}" oninput="updateComplexBlock(${idx}, 'y', parseFloat(this.value))" class="w-full px-2 py-1.5 rounded-md border border-borderlight bg-white font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500">Сдвиг Z (м)</label>
+              <input type="number" step="0.1" value="${blk.z}" oninput="updateComplexBlock(${idx}, 'z', parseFloat(this.value))" class="w-full px-2 py-1.5 rounded-md border border-borderlight bg-white font-mono-num" />
+            </div>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+    }
+
+    function updateComplexBlock(idx, field, val) {
+      state.complexBlocks[idx][field] = val;
+      if (document.getElementById('calc-auto-toggle').checked) {
+        runCalculation(false);
+      }
+    }
+
+    function addComplexBlock() {
+      const last = state.complexBlocks[state.complexBlocks.length - 1];
+      state.complexBlocks.push({
+        id: Date.now(),
+        name: `Помещение №${state.complexBlocks.length + 1}`,
+        a: 4,
+        b: 4,
+        h: last ? last.h : 2.8,
+        x: last ? last.x + last.a : 0,
+        y: last ? last.y : 0,
+        z: 0
+      });
+      renderComplexBlocksUI();
+      runCalculation(false);
+    }
+
+    function removeComplexBlock(idx) {
+      state.complexBlocks.splice(idx, 1);
+      renderComplexBlocksUI();
+      runCalculation(false);
+    }
+
+    function applyComplexPreset(type) {
+      if (type === 'l-shape') {
+        state.complexBlocks = [
+          { id: 1, name: 'Основная комната', a: 6, b: 5, h: 2.8, x: 0, y: 0, z: 0 },
+          { id: 2, name: 'Боковое крыло', a: 4, b: 3, h: 2.8, x: 6, y: 0, z: 0 }
+        ];
+      } else if (type === 'studio-bay') {
+        state.complexBlocks = [
+          { id: 1, name: 'Зал студии', a: 7, b: 5, h: 3.0, x: 0, y: 0, z: 0 },
+          { id: 2, name: 'Эркерная зона', a: 3, b: 1.5, h: 3.0, x: 2, y: 5, z: 0 }
+        ];
+      }
+      renderComplexBlocksUI();
+      runCalculation(true);
+    }
+
+    function loadControlPreset(preset) {
+      document.getElementById('calc-object-type').value = 'room';
+      document.getElementById('calc-object-type').dispatchEvent(new Event('change'));
+      document.getElementById('calc-unit').value = 'm';
+      document.getElementById('calc-unit').dispatchEvent(new Event('change'));
+
+      if (preset === 'standard') {
+        document.getElementById('calc-name').value = 'Контрольное помещение (8×6×2.8 м)';
+        setCalculatorShape('box');
+        document.getElementById('input-box-a').value = 8;
+        document.getElementById('input-box-b').value = 6;
+        document.getElementById('input-box-h').value = 2.8;
+      } else if (preset === 'cube4') {
+        document.getElementById('calc-name').value = 'Эталонный куб (4×4×4 м)';
+        setCalculatorShape('cube');
+        document.getElementById('input-cube-a').value = 4;
+      }
+      runCalculation(true);
+    }
+
+    function showCalcError(title, msg) {
+      const errBox = document.getElementById('calc-error-box');
+      const resCard = document.getElementById('calc-results-card');
+      document.getElementById('calc-error-title').textContent = title;
+      document.getElementById('calc-error-msg').textContent = msg;
+      errBox.classList.remove('hidden');
+      resCard.classList.add('opacity-40', 'pointer-events-none');
+      state.currentCalc = null;
+    }
+
+    function hideCalcError() {
+      document.getElementById('calc-error-box').classList.add('hidden');
+      document.getElementById('calc-results-card').classList.remove('opacity-40', 'pointer-events-none');
+    }
+
+    function runCalculation(notify = false) {
+      const nameRaw = document.getElementById('calc-name').value.trim();
+      const objName = nameRaw || 'Исследуемое помещение';
+      const objType = document.getElementById('calc-object-type').value;
+      const isComplex = objType === 'complex';
+      const shape = isComplex ? 'complex' : state.calcShape;
+      const unit = document.getElementById('calc-unit').value;
+      const factor = UNIT_FACTORS[unit] || 1;
+
+      let V = 0, S = 0, floorArea = 0, height = 0;
+      let dimsMeters = {};
+      let dimsSummary = '';
+      let stepsHTML = [];
+
+      if (isComplex) {
+        const res = computeComplexGeometry(state.complexBlocks);
+        if (!res.valid) {
+          showCalcError('Ошибка геометрии сложной формы', res.error);
+          return null;
+        }
+        V = res.V;
+        S = res.S;
+        floorArea = res.floorArea;
+        height = res.height;
+        dimsMeters = { blocks: JSON.parse(JSON.stringify(state.complexBlocks)) };
+        dimsSummary = `${state.complexBlocks.length} сопряжённых блока (S_пола = ${floorArea.toFixed(2)} м²)`;
+
+        stepsHTML.push(`<div>1. Количество объединённых блоков: <strong>${state.complexBlocks.length}</strong> (связность графа подтверждена).</div>`);
+        stepsHTML.push(`<div>2. Суммарный объём: V = Σ(aᵢ·bᵢ·hᵢ) = <strong>${V.toFixed(4)} м³</strong>.</div>`);
+        stepsHTML.push(`<div>3. Сумма площадей отдельных блоков: ΣSᵢ = ${res.sumIndividualS.toFixed(4)} м².</div>`);
+        stepsHTML.push(`<div>4. Общая площадь внутренних смежных перегородок: ΣA_общ = ${res.totalSharedArea.toFixed(4)} м² (${res.sharedDetails.join('; ') || 'нет'}).</div>`);
+        stepsHTML.push(`<div>5. Внешняя замкнутая площадь: S = ΣSᵢ − 2·ΣA_общ = ${res.sumIndividualS.toFixed(4)} − 2·${res.totalSharedArea.toFixed(4)} = <strong>${S.toFixed(4)} м²</strong>.</div>`);
+        stepsHTML.push(`<div>6. Изопериметрический коэффициент: K = 36π · (${V.toFixed(4)})² / (${S.toFixed(4)})³ = <strong>${res.K.toFixed(6)}</strong>.</div>`);
+      } else if (shape === 'box') {
+        const rawA = parseFloat(document.getElementById('input-box-a').value);
+        const rawB = parseFloat(document.getElementById('input-box-b').value);
+        const rawH = parseFloat(document.getElementById('input-box-h').value);
+
+        if (!Number.isFinite(rawA) || !Number.isFinite(rawB) || !Number.isFinite(rawH) || rawA <= 0 || rawB <= 0 || rawH <= 0) {
+          showCalcError('Некорректные линейные размеры', 'Длина (a), ширина (b) и высота (h) должны быть заполнены и строго больше нуля.');
+          return null;
+        }
+
+        const a = rawA * factor;
+        const b = rawB * factor;
+        const h = rawH * factor;
+
+        V = a * b * h;
+        const ab = a * b, ah = a * h, bh = b * h;
+        S = 2 * (ab + ah + bh);
+        floorArea = ab;
+        height = h;
+        dimsMeters = { a, b, h };
+        dimsSummary = `${a.toFixed(2)} × ${b.toFixed(2)} × ${h.toFixed(2)} м`;
+
+        if (unit !== 'm') {
+          stepsHTML.push(`<div>0. Перевод в СИ (×${factor}): a = ${a.toFixed(4)} м, b = ${b.toFixed(4)} м, h = ${h.toFixed(4)} м.</div>`);
+        }
+        stepsHTML.push(`<div>1. Объём помещения: V = a × b × h = ${a.toFixed(4)} × ${b.toFixed(4)} × ${h.toFixed(4)} = <strong>${V.toFixed(4)} м³</strong>.</div>`);
+        stepsHTML.push(`<div>2. Площади граней: пол/потолок ab = ${ab.toFixed(4)} м², стены ah = ${ah.toFixed(4)} м², bh = ${bh.toFixed(4)} м².</div>`);
+        stepsHTML.push(`<div>3. Полная замкнутая площадь: S = 2(ab + ah + bh) = 2(${ab.toFixed(4)} + ${ah.toFixed(4)} + ${bh.toFixed(4)}) = <strong>${S.toFixed(4)} м²</strong>.</div>`);
+        stepsHTML.push(`<div>4. Коэффициент K = 36π · V² / S³ = ${(36 * Math.PI).toFixed(4)} · ${(V * V).toFixed(4)} / ${(S * S * S).toFixed(4)} = <strong>${((36 * Math.PI * V * V) / (S * S * S)).toFixed(6)}</strong>.</div>`);
+      } else if (shape === 'cube') {
+        const rawA = parseFloat(document.getElementById('input-cube-a').value);
+        if (!Number.isFinite(rawA) || rawA <= 0) {
+          showCalcError('Некорректное ребро куба', 'Длина ребра куба (a) должна быть строго положительным числом.');
+          return null;
+        }
+        const a = rawA * factor;
+        V = a * a * a;
+        S = 6 * a * a;
+        floorArea = a * a;
+        height = a;
+        dimsMeters = { a };
+        dimsSummary = `Куб со стороной ${a.toFixed(2)} м`;
+
+        if (unit !== 'm') {
+          stepsHTML.push(`<div>0. Перевод в СИ: a = ${a.toFixed(4)} м.</div>`);
+        }
+        stepsHTML.push(`<div>1. Объём куба: V = a³ = (${a.toFixed(4)})³ = <strong>${V.toFixed(4)} м³</strong>.</div>`);
+        stepsHTML.push(`<div>2. Полная площадь 6 граней: S = 6a² = 6 × (${a.toFixed(4)})² = <strong>${S.toFixed(4)} м²</strong>.</div>`);
+        stepsHTML.push(`<div>3. Коэффициент K = 36πV² / S³ = 36πa⁶ / 216a⁶ = π / 6 = <strong>${(Math.PI / 6).toFixed(6)}</strong>.</div>`);
+      } else if (shape === 'cylinder') {
+        const rawR = parseFloat(document.getElementById('input-cyl-r').value);
+        const rawH = parseFloat(document.getElementById('input-cyl-h').value);
+        if (!Number.isFinite(rawR) || !Number.isFinite(rawH) || rawR <= 0 || rawH <= 0) {
+          showCalcError('Некорректные параметры цилиндра', 'Радиус основания (r) и высота (h) должны быть строго положительными числами.');
+          return null;
+        }
+        const r = rawR * factor;
+        const h = rawH * factor;
+        const baseArea = Math.PI * r * r;
+        const sideArea = 2 * Math.PI * r * h;
+        V = baseArea * h;
+        S = 2 * baseArea + sideArea;
+        floorArea = baseArea;
+        height = h;
+        dimsMeters = { r, h };
+        dimsSummary = `Цилиндр r = ${r.toFixed(2)} м, h = ${h.toFixed(2)} м`;
+
+        if (unit !== 'm') {
+          stepsHTML.push(`<div>0. Перевод в СИ: r = ${r.toFixed(4)} м, h = ${h.toFixed(4)} м.</div>`);
+        }
+        stepsHTML.push(`<div>1. Объём цилиндра: V = πr²h = π × (${r.toFixed(4)})² × ${h.toFixed(4)} = <strong>${V.toFixed(4)} м³</strong>.</div>`);
+        stepsHTML.push(`<div>2. Площадь двух оснований (пол + потолок): 2πr² = ${(2 * baseArea).toFixed(4)} м²; боковая стена: 2πrh = ${sideArea.toFixed(4)} м².</div>`);
+        stepsHTML.push(`<div>3. Полная замкнутая площадь: S = 2πr² + 2πrh = <strong>${S.toFixed(4)} м²</strong>.</div>`);
+        stepsHTML.push(`<div>4. Коэффициент K = 36πV² / S³ = <strong>${((36 * Math.PI * V * V) / (S * S * S)).toFixed(6)}</strong>.</div>`);
+      }
+
+      const iso = computeIsoperimetricK(V, S);
+      if (!iso.valid) {
+        showCalcError('Ошибка проверки изопериметрического критерия', iso.error);
+        return null;
+      }
+
+      hideCalcError();
+
+      // Обновляем DOM результатов
+      document.getElementById('res-volume').textContent = formatNum(iso.V, 4);
+      document.getElementById('res-area').textContent = formatNum(iso.S, 4);
+      document.getElementById('res-k').textContent = formatNum(iso.K, 4);
+      document.getElementById('res-deviation').textContent = formatNum(iso.deviation, 4);
+      document.getElementById('res-deviation-pct').textContent = `${formatNum(iso.deviationPct, 2)}%`;
+      document.getElementById('res-cube-ratio').textContent = `Отношение к эталонному кубу (π/6): ${formatNum(iso.cubeRatioPct, 2)}%`;
+      document.getElementById('calc-steps-log').innerHTML = stepsHTML.join('');
+
+      const resultObj = {
+        id: state.currentCalc ? state.currentCalc.id : Date.now(),
+        timestamp: new Date().toISOString(),
+        name: objName,
+        objectType: objType,
+        shape,
+        dimsMeters,
+        dimsSummary,
+        floorArea,
+        height,
+        rooms: isComplex ? state.complexBlocks.length : 1,
+        V: iso.V,
+        S: iso.S,
+        K: iso.K,
+        deviation: iso.deviation,
+        stepsText: stepsHTML.map(s => s.replace(/<[^>]+>/g, ''))
+      };
+
+      state.currentCalc = resultObj;
+
+      if (notify) {
+        showToast(`Расчёт выполнен: K = ${iso.K.toFixed(4)}`, 'success');
+      }
+      return resultObj;
+    }
+
+    function saveCurrentToHistory() {
+      const calc = runCalculation(false);
+      if (!calc) return;
+      const record = {
+        ...calc,
+        id: Date.now(),
+        timestamp: new Date().toISOString()
+      };
+      state.history.unshift(record);
+      persistHistory();
+      updateHistoryBadge();
+      showToast(`Объект «${record.name}» сохранён в историю и библиотеку`, 'success');
+    }
+
+    function openCurrentIn3D() {
+      const calc = runCalculation(false);
+      if (!calc) return;
+      navigateTo('model3d');
+    }
+
+    function sendCurrentToComparison() {
+      const calc = runCalculation(false);
+      if (!calc) return;
+      state.comparisonList.push({ ...calc, id: Date.now() });
+      persistComparison();
+      showToast(`Объект «${calc.name}» добавлен в сравнение`, 'success');
+      navigateTo('comparison');
+    }
+
+    function sendCurrentToAnalysis() {
+      const calc = runCalculation(false);
+      if (!calc) return;
+      navigateTo('analysis');
+      syncAnalysisFromCalculator();
+    }
+
+    // =========================================================================
+    // 5. РАЗДЕЛ «КОМПЛЕКСНЫЙ АНАЛИЗ ПАРАМЕТРОВ ЖИЛЬЯ»
+    // =========================================================================
+    function syncAnalysisFromCalculator() {
+      const calc = state.currentCalc || runCalculation(false);
+      if (!calc) return;
+      document.getElementById('an-k').value = calc.K.toFixed(4);
+      document.getElementById('an-area').value = calc.floorArea.toFixed(2);
+      document.getElementById('an-height').value = calc.height.toFixed(2);
+      document.getElementById('an-rooms').value = calc.rooms || 1;
+      runComprehensiveAnalysis();
+      showToast('Геометрические параметры загружены из калькулятора', 'info');
+    }
+
+    document.querySelectorAll('.an-input, .an-weight').forEach(el => {
+      el.addEventListener('input', runComprehensiveAnalysis);
+    });
+
+    function runComprehensiveAnalysis() {
+      const K = parseFloat(document.getElementById('an-k').value) || 0;
+      const area = parseFloat(document.getElementById('an-area').value) || 0;
+      const rooms = parseInt(document.getElementById('an-rooms').value, 10) || 1;
+      const residents = parseInt(document.getElementById('an-residents').value, 10) || 1;
+      const height = parseFloat(document.getElementById('an-height').value) || 0;
+      const minHeight = parseFloat(document.getElementById('an-min-height').value) || 2.7;
+      const windows = parseInt(document.getElementById('an-windows').value, 10) || 0;
+      const winArea = parseFloat(document.getElementById('an-window-area').value) || 0;
+      const orientation = document.getElementById('an-orientation').value;
+      const lightLevel = document.getElementById('an-light-level').value;
+
+      // Расчёт независимых показателей
+      const glazingRatio = area > 0 ? (winArea / area) * 100 : 0; // норматив КЕО ~ 12.5% (1:8)
+      const areaPerPerson = residents > 0 ? area / residents : area; // санитарная норма >= 18 м²/чел
+      const avgRoomArea = rooms > 0 ? area / rooms : area;
+
+      const diagnostics = [];
+
+      // 1. Геометрическая компактность K
+      if (K >= 0.48) {
+        diagnostics.push({
+          title: 'Геометрическая компактность оболочки (K)',
+          status: 'ok',
+          metric: `K = ${K.toFixed(4)} (близко к кубу 0.5236)`,
+          desc: 'Высокая компактность формы: минимальные теплопотери через наружные стены, рациональное распределение объёма.'
+        });
+      } else if (K >= 0.35) {
+        diagnostics.push({
+          title: 'Геометрическая компактность оболочки (K)',
+          status: 'warn',
+          metric: `K = ${K.toFixed(4)} (стандартный диапазон 0.35–0.48)`,
+          desc: 'Типовая прямоугольная геометрия жилого помещения. Умеренное отношение площади стен и перекрытий к объёму.'
+        });
+      } else {
+        diagnostics.push({
+          title: 'Геометрическая компактность оболочки (K)',
+          status: 'bad',
+          metric: `K = ${K.toFixed(4)} (пониженная компактность < 0.35)`,
+          desc: 'Помещение вытянуто в плане или имеет слишком низкие/высокие пропорции. Повышенная площадь ограждающих поверхностей.'
+        });
+      }
+
+      // 2. Естественное освещение и инсоляция
+      const isGlazingOk = glazingRatio >= 12.5 && windows >= rooms && lightLevel !== 'low' && orientation !== 'north';
+      if (windows === 0 || glazingRatio < 10 || lightLevel === 'low') {
+        diagnostics.push({
+          title: 'Естественное освещение и инсоляция (КЕО)',
+          status: 'bad',
+          metric: `Остекление: ${glazingRatio.toFixed(1)}% от пола (${windows} окон)`,
+          desc: `Недостаток естественного света (норматив остекления ≥ 12.5%, не менее 1 окна на жилую комнату). Даже при высоком K проживание будет некомфортным.`
+        });
+      } else if (!isGlazingOk) {
+        diagnostics.push({
+          title: 'Естественное освещение и инсоляция (КЕО)',
+          status: 'warn',
+          metric: `Остекление: ${glazingRatio.toFixed(1)}% от пола • Ориентация: ${orientation}`,
+          desc: orientation === 'north'
+            ? 'Северная ориентация окон снижает прямую солнечную инсоляцию в течение дня.'
+            : 'Площадь остекления близка к нижней границе строительной нормы (1:8).'
+        });
+      } else {
+        diagnostics.push({
+          title: 'Естественное освещение и инсоляция (КЕО)',
+          status: 'ok',
+          metric: `Остекление: ${glazingRatio.toFixed(1)}% от пола (${windows} окон)`,
+          desc: 'Соответствует нормативным требованиям по площади световых проёмов и ориентации по сторонам света.'
+        });
+      }
+
+      // 3. Высота потолков
+      if (height >= minHeight) {
+        diagnostics.push({
+          title: 'Высота потолков и воздушный резерв',
+          status: 'ok',
+          metric: `${height.toFixed(2)} м (порог пользователя: ≥ ${minHeight.toFixed(2)} м)`,
+          desc: `Соответствует заданному требованию (+${(height - minHeight).toFixed(2)} м запаса). Обеспечивает нормальную конвекцию воздуха.`
+        });
+      } else {
+        diagnostics.push({
+          title: 'Высота потолков и воздушный резерв',
+          status: 'bad',
+          metric: `${height.toFixed(2)} м (ниже порога ${minHeight.toFixed(2)} м)`,
+          desc: `Не соответствует требованию пользователя на ${(minHeight - height).toFixed(2)} м. Снижается удельный объём воздуха на человека.`
+        });
+      }
+
+      // 4. Удельная площадь и планировочная структура
+      if (areaPerPerson >= 18 && avgRoomArea >= 12) {
+        diagnostics.push({
+          title: 'Удельная площадь и эргономика зонирования',
+          status: 'ok',
+          metric: `${areaPerPerson.toFixed(1)} м²/чел. • Средняя комната: ${avgRoomArea.toFixed(1)} м²`,
+          desc: 'Комфортная плотность заселения (выше стандарта 18 м²/чел.) и достаточная площадь отдельных комнат.'
+        });
+      } else {
+        diagnostics.push({
+          title: 'Удельная площадь и эргономика зонирования',
+          status: 'warn',
+          metric: `${areaPerPerson.toFixed(1)} м²/чел. • Средняя комната: ${avgRoomArea.toFixed(1)} м²`,
+          desc: areaPerPerson < 18
+            ? 'Удельная площадь на одного проживающего ниже эргономического стандарта 18 м²/чел.'
+            : 'Малая средняя площадь на одну комнату ограничивает расстановку мебели.'
+        });
+      }
+
+      const diagContainer = document.getElementById('analysis-diagnostics-list');
+      diagContainer.innerHTML = diagnostics.map(d => {
+        const badgeStyles = {
+          ok: 'bg-tealbrand-100 text-tealbrand-700 border-tealbrand-600/30',
+          warn: 'bg-amber-50 text-amber-800 border-amber-300',
+          bad: 'bg-red-50 text-red-800 border-red-300'
+        };
+        const badgeText = {
+          ok: 'Соответствует норме',
+          warn: 'Требует внимания',
+          bad: 'Выявлен недостаток'
+        };
+        return `
+          <div class="p-4 rounded-xl border border-borderlight bg-surface/60">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <span class="font-bold text-navy-800 text-xs sm:text-sm">${d.title}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeStyles[d.status]}">${badgeText[d.status]}</span>
+            </div>
+            <div class="font-mono-num text-xs text-navy-700 font-semibold mb-1">${d.metric}</div>
+            <p class="text-xs text-slate-600 leading-relaxed">${d.desc}</p>
+          </div>
+        `;
+      }).join('');
+
+      // Расчёт пользовательского взвешенного комплексного индекса
+      const wGeoRaw = parseFloat(document.getElementById('w-geo').value);
+      const wLightRaw = parseFloat(document.getElementById('w-light').value);
+      const wHeightRaw = parseFloat(document.getElementById('w-height').value);
+      const wSpaceRaw = parseFloat(document.getElementById('w-space').value);
+
+      document.getElementById('w-geo-val').textContent = wGeoRaw;
+      document.getElementById('w-light-val').textContent = wLightRaw;
+      document.getElementById('w-height-val').textContent = wHeightRaw;
+      document.getElementById('w-space-val').textContent = wSpaceRaw;
+
+      const wSum = wGeoRaw + wLightRaw + wHeightRaw + wSpaceRaw || 1;
+      const w1 = wGeoRaw / wSum;
+      const w2 = wLightRaw / wSum;
+      const w3 = wHeightRaw / wSum;
+      const w4 = wSpaceRaw / wSum;
+
+      document.getElementById('w-geo-norm').textContent = `${(w1 * 100).toFixed(0)}%`;
+      document.getElementById('w-light-norm').textContent = `${(w2 * 100).toFixed(0)}%`;
+      document.getElementById('w-height-norm').textContent = `${(w3 * 100).toFixed(0)}%`;
+      document.getElementById('w-space-norm').textContent = `${(w4 * 100).toFixed(0)}%`;
+
+      // Нормированные частные критерии в [0, 1]
+      const cGeo = Math.min(1, Math.max(0, K / (Math.PI / 6)));
+      const orientMult = orientation === 'north' ? 0.75 : 1.0;
+      const lightMult = lightLevel === 'low' ? 0.65 : (lightLevel === 'high' ? 1.0 : 0.9);
+      const cLight = Math.min(1, Math.max(0, (glazingRatio / 12.5) * orientMult * lightMult));
+      const cHeight = Math.min(1, Math.max(0, height / minHeight));
+      const cSpace = Math.min(1, Math.max(0, areaPerPerson / 18));
+
+      const compositeIndex = w1 * cGeo + w2 * cLight + w3 * cHeight + w4 * cSpace;
+      document.getElementById('an-composite-score').textContent = compositeIndex.toFixed(3);
+      document.getElementById('an-formula-breakdown').textContent =
+        `I_компл = ${w1.toFixed(2)}·(${cGeo.toFixed(3)}) + ${w2.toFixed(2)}·(${cLight.toFixed(3)}) + ${w3.toFixed(2)}·(${cHeight.toFixed(3)}) + ${w4.toFixed(2)}·(${cSpace.toFixed(3)}) = ${compositeIndex.toFixed(3)}`;
+    }
+
+    // =========================================================================
+    // 6. ИНТЕРАКТИВНОЕ 3D-МОДЕЛИРОВАНИЕ (THREE.JS)
+    // =========================================================================
+    function init3DScene() {
+      if (state.three.initialized) {
+        on3DResize();
+        return;
+      }
+      const container = document.getElementById('three-canvas-container');
+      const width = container.clientWidth || 700;
+      const height = container.clientHeight || 460;
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 500);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // Освещение
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+      scene.add(ambientLight);
+
+      const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.7);
+      dirLight1.position.set(15, 25, 18);
+      scene.add(dirLight1);
+
+      const dirLight2 = new THREE.DirectionalLight(0x1fa39a, 0.35);
+      dirLight2.position.set(-15, 10, -15);
+      scene.add(dirLight2);
+
+      // Координатная сетка (основание)
+      const gridHelper = new THREE.GridHelper(40, 40, 0x2b547e, 0x1c3d5a);
+      scene.add(gridHelper);
+
+      const roomGroup = new THREE.Group();
+      scene.add(roomGroup);
+
+      state.three.scene = scene;
+      state.three.camera = camera;
+      state.three.renderer = renderer;
+      state.three.roomGroup = roomGroup;
+      state.three.initialized = true;
+
+      // Управление камерой мышью и тачем
+      const domEl = renderer.domElement;
+
+      domEl.addEventListener('mousedown', (e) => {
+        state.three.isDragging = true;
+        state.three.prevMouse = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener('mouseup', () => {
+        state.three.isDragging = false;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!state.three.isDragging) return;
+        const dx = e.clientX - state.three.prevMouse.x;
+        const dy = e.clientY - state.three.prevMouse.y;
+        state.three.prevMouse = { x: e.clientX, y: e.clientY };
+
+        state.three.spherical.theta -= dx * 0.008;
+        state.three.spherical.phi = Math.max(0.12, Math.min(Math.PI - 0.12, state.three.spherical.phi - dy * 0.008));
+        update3DCameraPosition();
+      });
+
+      domEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.three.spherical.radius = Math.max(3, Math.min(80, state.three.spherical.radius + e.deltaY * 0.015));
+        update3DCameraPosition();
+      }, { passive: false });
+
+      // Touch события (вращение 1 пальцем, зум 2 пальцами)
+      let prevTouchDist = 0;
+      domEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          state.three.isDragging = true;
+          state.three.prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        } else if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          prevTouchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+
+      domEl.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && state.three.isDragging) {
+          const dx = e.touches[0].clientX - state.three.prevMouse.x;
+          const dy = e.touches[0].clientY - state.three.prevMouse.y;
+          state.three.prevMouse = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          state.three.spherical.theta -= dx * 0.01;
+          state.three.spherical.phi = Math.max(0.12, Math.min(Math.PI - 0.12, state.three.spherical.phi - dy * 0.01));
+          update3DCameraPosition();
+        } else if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          if (prevTouchDist > 0) {
+            const delta = prevTouchDist - dist;
+            state.three.spherical.radius = Math.max(3, Math.min(80, state.three.spherical.radius + delta * 0.05));
+            update3DCameraPosition();
+          }
+          prevTouchDist = dist;
+        }
+      }, { passive: true });
+
+      domEl.addEventListener('touchend', () => {
+        state.three.isDragging = false;
+        prevTouchDist = 0;
+      });
+
+      window.addEventListener('resize', on3DResize);
+
+      update3DCameraPosition();
+      animate3D();
+    }
+
+    function on3DResize() {
+      if (!state.three.initialized) return;
+      const container = document.getElementById('three-canvas-container');
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w === 0 || h === 0) return;
+      state.three.camera.aspect = w / h;
+      state.three.camera.updateProjectionMatrix();
+      state.three.renderer.setSize(w, h);
+    }
+
+    function update3DCameraPosition() {
+      const { radius, theta, phi } = state.three.spherical;
+      const target = state.three.target;
+      state.three.camera.position.set(
+        target.x + radius * Math.sin(phi) * Math.cos(theta),
+        target.y + radius * Math.cos(phi),
+        target.z + radius * Math.sin(phi) * Math.sin(theta)
+      );
+      state.three.camera.lookAt(target);
+    }
+
+    function set3DCameraPreset(preset) {
+      if (preset === 'iso') {
+        state.three.spherical.theta = Math.PI / 4;
+        state.three.spherical.phi = Math.PI / 3;
+      } else if (preset === 'top') {
+        state.three.spherical.theta = 0;
+        state.three.spherical.phi = 0.08;
+      } else if (preset === 'front') {
+        state.three.spherical.theta = Math.PI / 2;
+        state.three.spherical.phi = Math.PI / 2.1;
+      } else if (preset === 'side') {
+        state.three.spherical.theta = 0;
+        state.three.spherical.phi = Math.PI / 2.1;
+      }
+      update3DCameraPosition();
+    }
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      if (state.three.initialized && state.activeSection === 'model3d') {
+        state.three.renderer.render(state.three.scene, state.three.camera);
+      }
+    }
+
+    function createTextSprite(text) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 256;
+      canvas.height = 64;
+
+      ctx.fillStyle = 'rgba(11, 30, 48, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(8, 8, 240, 48, 12);
+      ctx.fill();
+
+      ctx.strokeStyle = '#168B83';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.font = 'bold 24px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 33);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      const material = new THREE.SpriteMaterial({ map: texture, depthTest: false });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(2.4, 0.6, 1);
+      return sprite;
+    }
+
+    function sync3DControlsWithCalc() {
+      const calc = state.currentCalc || runCalculation(false);
+      if (!calc) return;
+
+      document.getElementById('m3d-controls-box').classList.toggle('hidden', calc.shape !== 'box');
+      document.getElementById('m3d-controls-cube').classList.toggle('hidden', calc.shape !== 'cube');
+      document.getElementById('m3d-controls-cylinder').classList.toggle('hidden', calc.shape !== 'cylinder');
+      document.getElementById('m3d-controls-complex').classList.toggle('hidden', calc.shape !== 'complex');
+
+      if (calc.shape === 'box') {
+        document.getElementById('m3d-range-a').value = calc.dimsMeters.a;
+        document.getElementById('m3d-range-b').value = calc.dimsMeters.b;
+        document.getElementById('m3d-range-h').value = calc.dimsMeters.h;
+        document.getElementById('m3d-val-a').textContent = calc.dimsMeters.a.toFixed(1);
+        document.getElementById('m3d-val-b').textContent = calc.dimsMeters.b.toFixed(1);
+        document.getElementById('m3d-val-h').textContent = calc.dimsMeters.h.toFixed(1);
+      } else if (calc.shape === 'cube') {
+        document.getElementById('m3d-range-cube-a').value = calc.dimsMeters.a;
+        document.getElementById('m3d-val-cube-a').textContent = calc.dimsMeters.a.toFixed(1);
+      } else if (calc.shape === 'cylinder') {
+        document.getElementById('m3d-range-cyl-r').value = calc.dimsMeters.r;
+        document.getElementById('m3d-range-cyl-h').value = calc.dimsMeters.h;
+        document.getElementById('m3d-val-cyl-r').textContent = calc.dimsMeters.r.toFixed(1);
+        document.getElementById('m3d-val-cyl-h').textContent = calc.dimsMeters.h.toFixed(1);
+      }
+    }
+
+    function updateFrom3DSlider(param, valStr) {
+      const val = parseFloat(valStr);
+      document.getElementById('calc-unit').value = 'm';
+      document.querySelectorAll('.unit-label').forEach(el => (el.textContent = 'm'));
+
+      if (param === 'a') {
+        document.getElementById('input-box-a').value = val;
+        document.getElementById('m3d-val-a').textContent = val.toFixed(1);
+      } else if (param === 'b') {
+        document.getElementById('input-box-b').value = val;
+        document.getElementById('m3d-val-b').textContent = val.toFixed(1);
+      } else if (param === 'h') {
+        document.getElementById('input-box-h').value = val;
+        document.getElementById('m3d-val-h').textContent = val.toFixed(1);
+      } else if (param === 'cube-a') {
+        document.getElementById('input-cube-a').value = val;
+        document.getElementById('m3d-val-cube-a').textContent = val.toFixed(1);
+      } else if (param === 'cyl-r') {
+        document.getElementById('input-cyl-r').value = val;
+        document.getElementById('m3d-val-cyl-r').textContent = val.toFixed(1);
+      } else if (param === 'cyl-h') {
+        document.getElementById('input-cyl-h').value = val;
+        document.getElementById('m3d-val-cyl-h').textContent = val.toFixed(1);
+      }
+
+      runCalculation(false);
+      rebuild3DScene();
+    }
+
+    function rebuild3DScene() {
+      if (!state.three.initialized) return;
+      const calc = state.currentCalc || runCalculation(false);
+      if (!calc) return;
+
+      document.getElementById('m3d-title').textContent = calc.name;
+      document.getElementById('m3d-vol').textContent = calc.V.toFixed(2);
+      document.getElementById('m3d-area').textContent = calc.S.toFixed(2);
+      document.getElementById('m3d-k').textContent = calc.K.toFixed(4);
+
+      const group = state.three.roomGroup;
+      while (group.children.length > 0) {
+        group.remove(group.children[0]);
+      }
+
+      const showWalls = document.getElementById('m3d-show-walls').checked;
+      const showFloor = document.getElementById('m3d-show-floor').checked;
+      const showCeiling = document.getElementById('m3d-show-ceiling').checked;
+      const showEdges = document.getElementById('m3d-show-edges').checked;
+      const showDims = document.getElementById('m3d-show-dims').checked;
+
+      const wallMat = new THREE.MeshPhongMaterial({
+        color: 0x168b83,
+        transparent: true,
+        opacity: 0.32,
+        side: THREE.DoubleSide
+      });
+      const floorMat = new THREE.MeshPhongMaterial({
+        color: 0xd9e2ec,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide
+      });
+      const ceilMat = new THREE.MeshPhongMaterial({
+        color: 0x829ab1,
+        transparent: true,
+        opacity: 0.25,
+        side: THREE.DoubleSide
+      });
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x56d4cb });
+
+      const addBoxMesh = (a, b, h, cx, cy, cz, withLabels = true) => {
+        if (showFloor) {
+          const floorGeo = new THREE.PlaneGeometry(a, b);
+          const floor = new THREE.Mesh(floorGeo, floorMat);
+          floor.rotation.x = -Math.PI / 2;
+          floor.position.set(cx, cy - h / 2 + 0.01, cz);
+          group.add(floor);
+        }
+        if (showCeiling) {
+          const ceilGeo = new THREE.PlaneGeometry(a, b);
+          const ceil = new THREE.Mesh(ceilGeo, ceilMat);
+          ceil.rotation.x = Math.PI / 2;
+          ceil.position.set(cx, cy + h / 2 - 0.01, cz);
+          group.add(ceil);
+        }
+        if (showWalls) {
+          // 4 боковые стены без верхней и нижней крышки
+          const wallGeo = new THREE.BoxGeometry(a, h, b);
+          const transMat = new THREE.MeshBasicMaterial({ visible: false });
+          const materials = [wallMat, wallMat, transMat, transMat, wallMat, wallMat];
+          const walls = new THREE.Mesh(wallGeo, materials);
+          walls.position.set(cx, cy, cz);
+          group.add(walls);
+        }
+        if (showEdges) {
+          const boxGeo = new THREE.BoxGeometry(a, h, b);
+          const edges = new THREE.EdgesGeometry(boxGeo);
+          const line = new THREE.LineSegments(edges, edgeMat);
+          line.position.set(cx, cy, cz);
+          group.add(line);
+        }
+        if (showDims && withLabels) {
+          const labelA = createTextSprite(`a = ${a.toFixed(2)} м`);
+          labelA.position.set(cx, cy - h / 2 + 0.35, cz + b / 2 + 0.6);
+          group.add(labelA);
+
+          const labelB = createTextSprite(`b = ${b.toFixed(2)} м`);
+          labelB.position.set(cx + a / 2 + 0.8, cy - h / 2 + 0.35, cz);
+          group.add(labelB);
+
+          const labelH = createTextSprite(`h = ${h.toFixed(2)} м`);
+          labelH.position.set(cx - a / 2 - 0.7, cy, cz + b / 2);
+          group.add(labelH);
+        }
+      };
+
+      if (calc.shape === 'box') {
+        const { a, b, h } = calc.dimsMeters;
+        addBoxMesh(a, b, h, 0, h / 2, 0, true);
+        state.three.target.set(0, h / 2, 0);
+      } else if (calc.shape === 'cube') {
+        const { a } = calc.dimsMeters;
+        addBoxMesh(a, a, a, 0, a / 2, 0, true);
+        state.three.target.set(0, a / 2, 0);
+      } else if (calc.shape === 'cylinder') {
+        const { r, h } = calc.dimsMeters;
+        if (showFloor) {
+          const fGeo = new THREE.CircleGeometry(r, 48);
+          const fMesh = new THREE.Mesh(fGeo, floorMat);
+          fMesh.rotation.x = -Math.PI / 2;
+          fMesh.position.y = 0.01;
+          group.add(fMesh);
+        }
+        if (showCeiling) {
+          const cGeo = new THREE.CircleGeometry(r, 48);
+          const cMesh = new THREE.Mesh(cGeo, ceilMat);
+          cMesh.rotation.x = Math.PI / 2;
+          cMesh.position.y = h - 0.01;
+          group.add(cMesh);
+        }
+        if (showWalls) {
+          const cylGeo = new THREE.CylinderGeometry(r, r, h, 48, 1, true);
+          const cylMesh = new THREE.Mesh(cylGeo, wallMat);
+          cylMesh.position.y = h / 2;
+          group.add(cylMesh);
+        }
+        if (showEdges) {
+          const cylGeo = new THREE.CylinderGeometry(r, r, h, 36);
+          const edges = new THREE.EdgesGeometry(cylGeo);
+          const line = new THREE.LineSegments(edges, edgeMat);
+          line.position.y = h / 2;
+          group.add(line);
+        }
+        if (showDims) {
+          const labelR = createTextSprite(`r = ${r.toFixed(2)} м`);
+          labelR.position.set(r / 2, 0.4, r + 0.6);
+          group.add(labelR);
+
+          const labelH = createTextSprite(`h = ${h.toFixed(2)} м`);
+          labelH.position.set(-r - 0.8, h / 2, 0);
+          group.add(labelH);
+        }
+        state.three.target.set(0, h / 2, 0);
+      } else if (calc.shape === 'complex') {
+        const blocks = calc.dimsMeters.blocks;
+        // Центрирование всей составной группы в начале координат
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        blocks.forEach(blk => {
+          minX = Math.min(minX, blk.x);
+          maxX = Math.max(maxX, blk.x + blk.a);
+          minY = Math.min(minY, blk.y);
+          maxY = Math.max(maxY, blk.y + blk.b);
+          minZ = Math.min(minZ, blk.z);
+          maxZ = Math.max(maxZ, blk.z + blk.h);
+        });
+        const offsetX = (minX + maxX) / 2;
+        const offsetZ = (minY + maxY) / 2;
+
+        blocks.forEach((blk) => {
+          const cx = blk.x + blk.a / 2 - offsetX;
+          const cy = blk.z + blk.h / 2;
+          const cz = blk.y + blk.b / 2 - offsetZ;
+          addBoxMesh(blk.a, blk.b, blk.h, cx, cy, cz, false);
+          if (showDims) {
+            const lbl = createTextSprite(`${blk.a}×${blk.b}×${blk.h}`);
+            lbl.position.set(cx, cy + blk.h / 2 + 0.4, cz);
+            group.add(lbl);
+          }
+        });
+        state.three.target.set(0, (maxZ - minZ) / 2, 0);
+      }
+
+      update3DCameraPosition();
+    }
+
+    // =========================================================================
+    // 7. РАЗДЕЛ «СРАВНЕНИЕ ЖИЛЬЯ»
+    // =========================================================================
+    function handleAddComparisonObject(e) {
+      e.preventDefault();
+      const name = document.getElementById('comp-name').value.trim();
+      const a = parseFloat(document.getElementById('comp-a').value);
+      const b = parseFloat(document.getElementById('comp-b').value);
+      const h = parseFloat(document.getElementById('comp-h').value);
+
+      if (!name || a <= 0 || b <= 0 || h <= 0) {
+        showToast('Заполните корректно название и положительные размеры', 'error');
+        return;
+      }
+
+      const V = a * b * h;
+      const S = 2 * (a * b + a * h + b * h);
+      const iso = computeIsoperimetricK(V, S);
+      if (!iso.valid) {
+        showToast(iso.error, 'error');
+        return;
+      }
+
+      state.comparisonList.push({
+        id: Date.now(),
+        timestamp: new Date().toISOString(),
+        name,
+        objectType: 'apartment',
+        shape: 'box',
+        dimsMeters: { a, b, h },
+        dimsSummary: `${a.toFixed(2)} × ${b.toFixed(2)} × ${h.toFixed(2)} м`,
+        floorArea: a * b,
+        height: h,
+        rooms: 1,
+        V: iso.V,
+        S: iso.S,
+        K: iso.K,
+        deviation: iso.deviation
+      });
+      persistComparison();
+      document.getElementById('comp-add-form').reset();
+      renderComparisonSection();
+      showToast(`Объект «${name}» добавлен в сравнение`, 'success');
+    }
+
+    function importHistoryToComparison() {
+      if (state.history.length === 0) {
+        showToast('В истории пока нет сохранённых расчётов', 'info');
+        return;
+      }
+      const existingIds = new Set(state.comparisonList.map(i => i.id));
+      let added = 0;
+      state.history.forEach(item => {
+        if (!existingIds.has(item.id)) {
+          state.comparisonList.push({ ...item });
+          added++;
+        }
+      });
+      persistComparison();
+      renderComparisonSection();
+      showToast(`Импортировано объектов из истории: ${added}`, 'success');
+    }
+
+    function removeComparisonItem(id) {
+      state.comparisonList = state.comparisonList.filter(item => item.id !== id);
+      state.selectedForDiff.delete(id);
+      persistComparison();
+      renderComparisonSection();
+    }
+
+    function clearComparisonList() {
+      state.comparisonList = [];
+      state.selectedForDiff.clear();
+      persistComparison();
+      renderComparisonSection();
+    }
+
+    function toggleDiffSelection(id) {
+      if (state.selectedForDiff.has(id)) {
+        state.selectedForDiff.delete(id);
+      } else {
+        state.selectedForDiff.add(id);
+      }
+      renderComparisonDiff();
+    }
+
+    function renderComparisonSection() {
+      const sortMode = document.getElementById('comp-sort').value;
+      const list = [...state.comparisonList];
+
+      list.sort((x, y) => {
+        if (sortMode === 'k-desc') return y.K - x.K;
+        if (sortMode === 'k-asc') return x.K - y.K;
+        if (sortMode === 'v-desc') return y.V - x.V;
+        if (sortMode === 's-desc') return y.S - x.S;
+        if (sortMode === 'floor-desc') return y.floorArea - x.floorArea;
+        return 0;
+      });
+
+      document.getElementById('comp-count').textContent = list.length;
+      const tbody = document.getElementById('comp-table-body');
+
+      if (list.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="p-8 text-center text-slate-500 text-xs">
+              Список сравнения пуст. Добавьте объекты через форму выше или передайте расчёт из «Калькулятора».
+            </td>
+          </tr>
+        `;
+        document.getElementById('comp-diff-panel').classList.add('hidden');
+        updateComparisonCharts([]);
+        return;
+      }
+
+      tbody.innerHTML = list.map((item, idx) => {
+        const checked = state.selectedForDiff.has(item.id) ? 'checked' : '';
+        const isLeader = sortMode === 'k-desc' && idx === 0 && list.length > 1;
+        return `
+          <tr class="hover:bg-surface/70 transition-colors">
+            <td class="p-3.5 text-center">
+              <input type="checkbox" ${checked} onchange="toggleDiffSelection(${item.id})" class="rounded text-tealbrand-600 cursor-pointer" title="Выбрать для детального сопоставления" />
+            </td>
+            <td class="p-3.5 font-semibold text-navy-800">
+              ${item.name}
+              ${isLeader ? '<span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] bg-tealbrand-100 text-tealbrand-700 font-bold">Макс. K</span>' : ''}
+            </td>
+            <td class="p-3.5 text-xs text-slate-600">${item.dimsSummary}</td>
+            <td class="p-3.5 text-right font-mono-num">${item.V.toFixed(2)}</td>
+            <td class="p-3.5 text-right font-mono-num">${item.S.toFixed(2)}</td>
+            <td class="p-3.5 text-right font-mono-num font-bold text-tealbrand-700">${item.K.toFixed(4)}</td>
+            <td class="p-3.5 text-right font-mono-num text-slate-500">${(1 - item.K).toFixed(4)}</td>
+            <td class="p-3.5 text-right">
+              <button onclick="removeComparisonItem(${item.id})" class="text-xs text-red-600 hover:underline font-medium">Удалить</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      renderComparisonDiff();
+      updateComparisonCharts(list);
+    }
+
+    function renderComparisonDiff() {
+      const panel = document.getElementById('comp-diff-panel');
+      const content = document.getElementById('comp-diff-content');
+      const selected = state.comparisonList.filter(i => state.selectedForDiff.has(i.id));
+
+      if (selected.length < 2) {
+        panel.classList.add('hidden');
+        return;
+      }
+
+      panel.classList.remove('hidden');
+      const sorted = [...selected].sort((a, b) => b.K - a.K);
+      const best = sorted[0];
+      const worst = sorted[sorted.length - 1];
+      const deltaK = best.K - worst.K;
+      const relGainPct = worst.K > 0 ? ((best.K - worst.K) / worst.K) * 100 : 0;
+      const deltaV = best.V - worst.V;
+      const deltaS = best.S - worst.S;
+
+      content.innerHTML = `
+        <p>
+          Среди выбранных объектов (<strong>${selected.length} шт.</strong>) наибольшей геометрической компактностью обладает
+          <strong class="text-tealbrand-400">«${best.name}»</strong> (<span class="font-mono-num">K = ${best.K.toFixed(4)}</span>),
+          а наименьшей — <strong>«${worst.name}»</strong> (<span class="font-mono-num">K = ${worst.K.toFixed(4)}</span>).
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 font-mono-num text-xs">
+          <div class="bg-navy-900/80 p-3 rounded-lg border border-navy-700">
+            <span class="text-slate-400 block">Разница коэффициентов ΔK:</span>
+            <span class="text-tealbrand-400 font-bold text-base">+${deltaK.toFixed(4)} (+${relGainPct.toFixed(2)}%)</span>
+          </div>
+          <div class="bg-navy-900/80 p-3 rounded-lg border border-navy-700">
+            <span class="text-slate-400 block">Разница объёмов ΔV:</span>
+            <span class="text-white font-bold text-base">${deltaV >= 0 ? '+' : ''}${deltaV.toFixed(2)} м³</span>
+          </div>
+          <div class="bg-navy-900/80 p-3 rounded-lg border border-navy-700">
+            <span class="text-slate-400 block">Разница площади оболочки ΔS:</span>
+            <span class="text-white font-bold text-base">${deltaS >= 0 ? '+' : ''}${deltaS.toFixed(2)} м²</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function updateComparisonCharts(list) {
+      const labels = list.map(i => i.name.length > 18 ? i.name.slice(0, 18) + '…' : i.name);
+      const kData = list.map(i => Number(i.K.toFixed(4)));
+      const vData = list.map(i => Number(i.V.toFixed(2)));
+      const sData = list.map(i => Number(i.S.toFixed(2)));
+
+      if (state.charts.compK) state.charts.compK.destroy();
+      if (state.charts.compVS) state.charts.compVS.destroy();
+
+      const ctxK = document.getElementById('comp-chart-k').getContext('2d');
+      state.charts.compK = new Chart(ctxK, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Коэффициент K',
+            data: kData,
+            backgroundColor: '#168B83',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, max: 1 }
+          }
+        }
+      });
+
+      const ctxVS = document.getElementById('comp-chart-vs').getContext('2d');
+      state.charts.compVS = new Chart(ctxVS, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Объём V (м³)',
+              data: vData,
+              backgroundColor: '#102A43',
+              borderRadius: 6
+            },
+            {
+              label: 'Площадь S (м²)',
+              data: sData,
+              backgroundColor: '#1FA39A',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. РАЗДЕЛ «АВТОМАТИЗИРОВАННЫЙ ПОДБОР ЖИЛЬЯ»
+    // =========================================================================
+    function getUnifiedUserDatabase() {
+      // Объединяем объекты из истории и списка сравнения без дубликатов
+      const map = new Map();
+      [...state.history, ...state.comparisonList].forEach(item => {
+        map.set(item.id, item);
+      });
+      return Array.from(map.values());
+    }
+
+    function resetSelectionFilters() {
+      document.getElementById('sel-area-min').value = '';
+      document.getElementById('sel-area-max').value = '';
+      document.getElementById('sel-height-min').value = '';
+      document.getElementById('sel-k-min').value = '';
+      document.getElementById('sel-rooms-min').value = '0';
+      document.getElementById('sel-shape').value = 'any';
+      runHousingSelection();
+    }
+
+    function runHousingSelection() {
+      const db = getUnifiedUserDatabase();
+      const container = document.getElementById('selection-results-container');
+
+      if (db.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-xl border border-borderlight p-8 text-center space-y-3">
+            <h3 class="text-base font-bold text-navy-800">Локальная база объектов пока пуста</h3>
+            <p class="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+              Платформа не использует вымышленные объявления. Чтобы выполнить подбор, рассчитайте параметры исследуемых квартир или комнат в калькуляторе и нажмите «Сохранить в базу».
+            </p>
+            <button onclick="navigateTo('calculator')" class="px-4 py-2.5 rounded-xl bg-tealbrand-600 hover:bg-tealbrand-700 text-white text-xs font-semibold">
+              Перейти в калькулятор
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      const areaMin = parseFloat(document.getElementById('sel-area-min').value) || 0;
+      const areaMax = parseFloat(document.getElementById('sel-area-max').value) || Infinity;
+      const heightMin = parseFloat(document.getElementById('sel-height-min').value) || 0;
+      const kMin = parseFloat(document.getElementById('sel-k-min').value) || 0;
+      const roomsMin = parseInt(document.getElementById('sel-rooms-min').value, 10) || 0;
+      const shapeFilter = document.getElementById('sel-shape').value;
+
+      const matched = db.filter(obj => {
+        if (obj.floorArea < areaMin || obj.floorArea > areaMax) return false;
+        if (obj.height < heightMin) return false;
+        if (obj.K < kMin) return false;
+        if ((obj.rooms || 1) < roomsMin) return false;
+        if (shapeFilter !== 'any' && obj.shape !== shapeFilter) return false;
+        return true;
+      }).sort((a, b) => b.K - a.K);
+
+      if (matched.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-xl border border-borderlight p-8 text-center space-y-2">
+            <h3 class="text-base font-bold text-navy-800">Подходящих объектов не найдено</h3>
+            <p class="text-xs text-slate-600">
+              В вашей базе (${db.length} шт.) ни один объект не удовлетворяет всем заданным ограничениям одновременно. Смягчите фильтры или добавьте новые объекты.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="text-xs font-semibold text-slate-600">
+          Найдено объектов: <strong class="text-navy-800">${matched.length}</strong> из ${db.length} в вашей базе (отсортировано по убыванию K)
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          ${matched.map((obj, index) => `
+            <div class="bg-white rounded-xl border border-borderlight p-5 space-y-3 hover:border-tealbrand-600 transition-colors">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-tealbrand-600">Ранг #${index + 1} • ${SHAPE_LABELS[obj.shape] || obj.shape}</span>
+                  <h3 class="text-base font-bold text-navy-800 mt-0.5">${obj.name}</h3>
+                </div>
+                <div class="bg-navy-800 text-white px-3 py-1.5 rounded-lg text-right font-mono-num">
+                  <div class="text-[10px] text-tealbrand-400">Коэф. K</div>
+                  <div class="text-sm font-bold">${obj.K.toFixed(4)}</div>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-2 bg-surface p-3 rounded-lg text-xs font-mono-num">
+                <div><span class="text-slate-400 block text-[10px]">Площадь пола</span><strong>${obj.floorArea.toFixed(2)} м²</strong></div>
+                <div><span class="text-slate-400 block text-[10px]">Высота</span><strong>${obj.height.toFixed(2)} м</strong></div>
+                <div><span class="text-slate-400 block text-[10px]">Объём V</span><strong>${obj.V.toFixed(2)} м³</strong></div>
+              </div>
+              <div class="text-xs text-slate-600 leading-relaxed border-t border-borderlight pt-2.5">
+                <strong class="text-navy-800">Обоснование соответствия:</strong>
+                Площадь ${obj.floorArea.toFixed(2)} м² входит в диапазон [${areaMin}..${areaMax === Infinity ? '∞' : areaMax}] м²;
+                высота ${obj.height.toFixed(2)} м ≥ ${heightMin} м;
+                коэффициент компактности K = ${obj.K.toFixed(4)} ≥ ${kMin}.
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. РАЗДЕЛ «ЭКСПЕРИМЕНТЫ» (ПАРАМЕТРИЧЕСКИЙ АНАЛИЗ)
+    // =========================================================================
+    function updateExperimentControls() {
+      const shape = document.getElementById('exp-shape').value;
+      const varSelect = document.getElementById('exp-var-param');
+
+      // Обновляем список доступных варьируемых параметров для формы
+      const currentVar = varSelect.value;
+      if (shape === 'box') {
+        varSelect.innerHTML = `
+          <option value="a">Длина помещения a (м)</option>
+          <option value="b">Ширина помещения b (м)</option>
+          <option value="h">Высота потолков h (м)</option>
+        `;
+        if (['a', 'b', 'h'].includes(currentVar)) varSelect.value = currentVar;
+      } else {
+        varSelect.innerHTML = `
+          <option value="r">Радиус основания r (м)</option>
+          <option value="h">Высота цилиндра h (м)</option>
+        `;
+        if (['r', 'h'].includes(currentVar)) varSelect.value = currentVar;
+      }
+
+      const chosenVar = varSelect.value;
+      const fixedDiv = document.getElementById('exp-fixed-params');
+
+      if (shape === 'box') {
+        const defaults = { a: 8.0, b: 6.0, h: 2.8 };
+        const labels = { a: 'Фиксированная длина a (м)', b: 'Фиксированная ширина b (м)', h: 'Фиксированная высота h (м)' };
+        fixedDiv.innerHTML = ['a', 'b', 'h']
+          .filter(p => p !== chosenVar)
+          .map(p => `
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">${labels[p]}</label>
+              <input id="exp-fixed-${p}" type="number" step="0.1" min="0.1" value="${defaults[p]}" class="w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+          `).join('');
+      } else {
+        const defaults = { r: 3.5, h: 3.0 };
+        const labels = { r: 'Фиксированный радиус r (м)', h: 'Фиксированная высота h (м)' };
+        fixedDiv.innerHTML = ['r', 'h']
+          .filter(p => p !== chosenVar)
+          .map(p => `
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">${labels[p]}</label>
+              <input id="exp-fixed-${p}" type="number" step="0.1" min="0.1" value="${defaults[p]}" class="w-full px-3 py-2 rounded-lg border border-borderlight font-mono-num text-sm" />
+            </div>
+          `).join('');
+      }
+    }
+
+    function runExperiment() {
+      const shape = document.getElementById('exp-shape').value;
+      const varParam = document.getElementById('exp-var-param').value;
+      const start = parseFloat(document.getElementById('exp-start').value);
+      const end = parseFloat(document.getElementById('exp-end').value);
+      const steps = parseInt(document.getElementById('exp-steps').value, 10);
+
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start <= 0 || end <= start || steps < 2 || steps > 200) {
+        showToast('Проверьте корректность диапазона (От > 0, До > От) и числа шагов (2..200)', 'error');
+        return;
+      }
+
+      const fixed = {};
+      document.querySelectorAll('[id^="exp-fixed-"]').forEach(inp => {
+        const key = inp.id.replace('exp-fixed-', '');
+        fixed[key] = parseFloat(inp.value);
+      });
+
+      for (const k in fixed) {
+        if (!Number.isFinite(fixed[k]) || fixed[k] <= 0) {
+          showToast(`Фиксированный параметр ${k} должен быть больше нуля`, 'error');
+          return;
+        }
+      }
+
+      const results = [];
+      const stepSize = (end - start) / (steps - 1);
+      let bestPoint = null;
+
+      for (let i = 0; i < steps; i++) {
+        const val = start + i * stepSize;
+        const p = { ...fixed, [varParam]: val };
+        let V = 0, S = 0;
+
+        if (shape === 'box') {
+          V = p.a * p.b * p.h;
+          S = 2 * (p.a * p.b + p.a * p.h + p.b * p.h);
+        } else {
+          V = Math.PI * p.r * p.r * p.h;
+          S = 2 * Math.PI * p.r * p.r + 2 * Math.PI * p.r * p.h;
+        }
+
+        const iso = computeIsoperimetricK(V, S);
+        const point = {
+          step: i + 1,
+          paramName: varParam,
+          paramVal: val,
+          V: iso.V,
+          S: iso.S,
+          K: iso.K,
+          deviation: iso.deviation
+        };
+        results.push(point);
+
+        if (!bestPoint || point.K > bestPoint.K) {
+          bestPoint = point;
+        }
+      }
+
+      state.experimentResults = results;
+
+      // Отображение найденного оптимума
+      document.getElementById('exp-optimum-box').innerHTML = `
+        <div class="font-bold text-tealbrand-700 mb-1">Максимум компактности в диапазоне:</div>
+        <div class="font-mono-num">
+          При <strong>${varParam} = ${bestPoint.paramVal.toFixed(3)} м</strong> достигается максимальный коэффициент
+          <strong class="text-navy-800">K = ${bestPoint.K.toFixed(4)}</strong> (V = ${bestPoint.V.toFixed(2)} м³, S = ${bestPoint.S.toFixed(2)} м²).
+        </div>
+      `;
+
+      // Заполнение таблицы
+      document.getElementById('exp-th-param').textContent = `Параметр ${varParam} (м)`;
+      document.getElementById('exp-table-body').innerHTML = results.map(r => `
+        <tr class="${r === bestPoint ? 'bg-tealbrand-50 font-semibold' : ''}">
+          <td class="p-2.5">${r.step}</td>
+          <td class="p-2.5">${r.paramVal.toFixed(3)}</td>
+          <td class="p-2.5 text-right">${r.V.toFixed(3)}</td>
+          <td class="p-2.5 text-right">${r.S.toFixed(3)}</td>
+          <td class="p-2.5 text-right text-tealbrand-700 font-bold">${r.K.toFixed(4)}</td>
+          <td class="p-2.5 text-right text-slate-500">${r.deviation.toFixed(4)}</td>
+        </tr>
+      `).join('');
+
+      // Отрисовка графика Chart.js
+      if (state.charts.experiment) state.charts.experiment.destroy();
+      const ctx = document.getElementById('experiment-chart').getContext('2d');
+      state.charts.experiment = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: results.map(r => r.paramVal.toFixed(2)),
+          datasets: [{
+            label: `Зависимость K(${varParam})`,
+            data: results.map(r => Number(r.K.toFixed(5))),
+            borderColor: '#168B83',
+            backgroundColor: 'rgba(22, 139, 131, 0.14)',
+            borderWidth: 2.5,
+            pointRadius: 3,
+            pointBackgroundColor: '#102A43',
+            fill: true,
+            tension: 0.25
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: {
+              title: { display: true, text: `Значение параметра ${varParam} (м)` }
+            },
+            y: {
+              beginAtZero: true,
+              max: 0.75,
+              title: { display: true, text: 'Коэффициент K' }
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 10. РАЗДЕЛ «ИСТОРИЯ РАСЧЁТОВ» И ХРАНЕНИЕ В LOCALSTORAGE
+    // =========================================================================
+    function loadStorageData() {
+      try {
+        const h = localStorage.getItem(STORAGE_KEY_HISTORY);
+        if (h) state.history = JSON.parse(h);
+        const c = localStorage.getItem(STORAGE_KEY_COMPARISON);
+        if (c) state.comparisonList = JSON.parse(c);
+      } catch (e) {
+        console.warn('Ошибка чтения localStorage:', e);
+      }
+      updateHistoryBadge();
+    }
+
+    function persistHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(state.history));
+      } catch (e) {
+        showToast('Не удалось сохранить данные в localStorage', 'error');
+      }
+    }
+
+    function persistComparison() {
+      try {
+        localStorage.setItem(STORAGE_KEY_COMPARISON, JSON.stringify(state.comparisonList));
+      } catch (e) {
+        console.warn(e);
+      }
+    }
+
+    function updateHistoryBadge() {
+      document.getElementById('nav-history-badge').textContent = state.history.length;
+    }
+
+    function renderHistorySection() {
+      const container = document.getElementById('history-list-container');
+      if (state.history.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-xl border border-borderlight p-8 text-center space-y-3">
+            <h3 class="text-base font-bold text-navy-800">История расчётов пока пуста</h3>
+            <p class="text-xs text-slate-600">Выполните расчёт в калькуляторе и сохраните результат — он останется здесь даже после перезагрузки браузера.</p>
+            <button onclick="navigateTo('calculator')" class="px-4 py-2.5 rounded-xl bg-tealbrand-600 text-white text-xs font-semibold">Открыть калькулятор</button>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.history.map(item => {
+        const dateStr = new Date(item.timestamp).toLocaleString('ru-RU');
+        return `
+          <div class="bg-white rounded-xl border border-borderlight p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold text-navy-800 text-base">${item.name}</span>
+                <span class="px-2 py-0.5 rounded-md bg-surface border border-borderlight text-[11px] text-slate-600">${OBJECT_TYPE_LABELS[item.objectType] || ''}</span>
+                <span class="text-[11px] text-slate-400 font-mono-num">${dateStr}</span>
+              </div>
+              <div class="text-xs text-slate-600">
+                Параметры: <span class="font-mono-num text-navy-800">${item.dimsSummary}</span> •
+                V = <strong class="font-mono-num">${item.V.toFixed(2)} м³</strong> •
+                S = <strong class="font-mono-num">${item.S.toFixed(2)} м²</strong> •
+                K = <strong class="font-mono-num text-tealbrand-700 text-sm">${item.K.toFixed(4)}</strong>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 shrink-0">
+              <button onclick="loadHistoryItemToCalculator(${item.id})" class="px-3 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 text-white text-xs font-medium">Открыть</button>
+              <button onclick="addHistoryItemToComp(${item.id})" class="px-3 py-1.5 rounded-lg bg-white border border-borderlight hover:border-tealbrand-600 text-navy-800 text-xs font-medium">+ В сравнение</button>
+              <button onclick="renameHistoryItem(${item.id})" class="px-3 py-1.5 rounded-lg bg-white border border-borderlight hover:border-navy-800 text-navy-800 text-xs font-medium">Переименовать</button>
+              <button onclick="generatePDFReportById(${item.id})" class="px-3 py-1.5 rounded-lg bg-tealbrand-50 border border-tealbrand-600/30 text-tealbrand-700 text-xs font-semibold">PDF</button>
+              <button onclick="deleteHistoryItem(${item.id})" class="px-3 py-1.5 rounded-lg bg-white border border-borderlight hover:border-red-500 text-red-600 text-xs font-medium">Удалить</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function loadHistoryItemToCalculator(id) {
+      const item = state.history.find(i => i.id === id);
+      if (!item) return;
+
+      document.getElementById('calc-name').value = item.name;
+      document.getElementById('calc-unit').value = 'm';
+      document.querySelectorAll('.unit-label').forEach(el => (el.textContent = 'm'));
+
+      if (item.shape === 'complex') {
+        document.getElementById('calc-object-type').value = 'complex';
+        document.getElementById('calc-object-type').dispatchEvent(new Event('change'));
+        state.complexBlocks = JSON.parse(JSON.stringify(item.dimsMeters.blocks));
+        renderComplexBlocksUI();
+      } else {
+        document.getElementById('calc-object-type').value = item.objectType === 'complex' ? 'room' : item.objectType;
+        document.getElementById('calc-object-type').dispatchEvent(new Event('change'));
+        setCalculatorShape(item.shape);
+
+        if (item.shape === 'box') {
+          document.getElementById('input-box-a').value = item.dimsMeters.a;
+          document.getElementById('input-box-b').value = item.dimsMeters.b;
+          document.getElementById('input-box-h').value = item.dimsMeters.h;
+        } else if (item.shape === 'cube') {
+          document.getElementById('input-cube-a').value = item.dimsMeters.a;
+        } else if (item.shape === 'cylinder') {
+          document.getElementById('input-cyl-r').value = item.dimsMeters.r;
+          document.getElementById('input-cyl-h').value = item.dimsMeters.h;
+        }
+      }
+
+      runCalculation(true);
+      navigateTo('calculator');
+    }
+
+    function addHistoryItemToComp(id) {
+      const item = state.history.find(i => i.id === id);
+      if (!item) return;
+      state.comparisonList.push({ ...item, id: Date.now() });
+      persistComparison();
+      showToast(`«${item.name}» добавлен в сравнение`, 'success');
+    }
+
+    function renameHistoryItem(id) {
+      const item = state.history.find(i => i.id === id);
+      if (!item) return;
+      openModal(
+        'Редактировать название объекта',
+        `<input id="modal-rename-input" type="text" value="${item.name}" class="w-full px-3 py-2 rounded-lg border border-borderlight text-sm text-navy-800" />`,
+        [
+          { text: 'Отмена', className: 'px-4 py-2 rounded-lg text-xs font-semibold bg-surface text-slate-700' },
+          {
+            text: 'Сохранить',
+            className: 'px-4 py-2 rounded-lg text-xs font-semibold bg-tealbrand-600 text-white',
+            onClick: () => {
+              const newVal = document.getElementById('modal-rename-input').value.trim();
+              if (newVal) {
+                item.name = newVal;
+                persistHistory();
+                renderHistorySection();
+                showToast('Название обновлено', 'success');
+              }
+            }
+          }
+        ]
+      );
+    }
+
+    function deleteHistoryItem(id) {
+      state.history = state.history.filter(i => i.id !== id);
+      persistHistory();
+      updateHistoryBadge();
+      renderHistorySection();
+      showToast('Запись удалена из истории', 'info');
+    }
+
+    function confirmClearHistory() {
+      if (state.history.length === 0) return;
+      openModal(
+        'Очистка локальной истории',
+        'Вы действительно хотите удалить все сохранённые расчёты из локальной базы браузера? Это действие необратимо.',
+        [
+          { text: 'Отмена', className: 'px-4 py-2 rounded-lg text-xs font-semibold bg-surface text-slate-700' },
+          {
+            text: 'Удалить всё',
+            className: 'px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 text-white',
+            onClick: () => {
+              state.history = [];
+              persistHistory();
+              updateHistoryBadge();
+              renderHistorySection();
+              showToast('История расчётов очищена', 'info');
+            }
+          }
+        ]
+      );
+    }
+
+    // =========================================================================
+    // 11. ЭКСПОРТ В CSV, EXCEL (.XLSX) И НАУЧНЫЙ PDF-ОТЧЁТ
+    // =========================================================================
+    function exportSingleExcel(calc) {
+      if (!calc) return;
+      const rows = [
+        {
+          'Название объекта': calc.name,
+          'Тип': OBJECT_TYPE_LABELS[calc.objectType] || calc.objectType,
+          'Геометрическая форма': SHAPE_LABELS[calc.shape] || calc.shape,
+          'Размеры': calc.dimsSummary,
+          'Объём V (м³)': Number(calc.V.toFixed(4)),
+          'Площадь поверхности S (м²)': Number(calc.S.toFixed(4)),
+          'Коэффициент K': Number(calc.K.toFixed(4)),
+          'Отклонение (1 - K)': Number(calc.deviation.toFixed(4)),
+          'Дата расчёта': new Date(calc.timestamp).toLocaleString('ru-RU')
+        }
+      ];
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Расчёт QOLAY HOME');
+      XLSX.writeFile(wb, `QOLAY_HOME_${calc.name.replace(/\s+/g, '_')}.xlsx`);
+      showToast('Excel-файл сформирован и скачан', 'success');
+    }
+
+    function exportAllHistory(format) {
+      if (state.history.length === 0) {
+        showToast('Нет данных для экспорта', 'error');
+        return;
+      }
+      const rows = state.history.map(item => ({
+        'Дата': new Date(item.timestamp).toLocaleString('ru-RU'),
+        'Название объекта': item.name,
+        'Тип': OBJECT_TYPE_LABELS[item.objectType] || item.objectType,
+        'Форма': SHAPE_LABELS[item.shape] || item.shape,
+        'Параметры': item.dimsSummary,
+        'Объём V (м³)': Number(item.V.toFixed(4)),
+        'Площадь S (м²)': Number(item.S.toFixed(4)),
+        'Коэффициент K': Number(item.K.toFixed(4)),
+        'Отклонение (1 - K)': Number(item.deviation.toFixed(4))
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'История расчётов');
+
+      if (format === 'csv') {
+        XLSX.writeFile(wb, 'QOLAY_HOME_History.csv', { bookType: 'csv' });
+      } else {
+        XLSX.writeFile(wb, 'QOLAY_HOME_History.xlsx');
+      }
+      showToast(`История экспортирована в ${format.toUpperCase()}`, 'success');
+    }
+
+    function exportExperimentData(format) {
+      if (!state.experimentResults || state.experimentResults.length === 0) {
+        showToast('Сначала выполните расчёт эксперимента', 'error');
+        return;
+      }
+      const rows = state.experimentResults.map(r => ({
+        'Шаг': r.step,
+        [`Параметр ${r.paramName} (м)`]: Number(r.paramVal.toFixed(4)),
+        'Объём V (м³)': Number(r.V.toFixed(4)),
+        'Площадь S (м²)': Number(r.S.toFixed(4)),
+        'Коэффициент K': Number(r.K.toFixed(5)),
+        'Отклонение (1 - K)': Number(r.deviation.toFixed(5))
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Эксперимент');
+
+      if (format === 'csv') {
+        XLSX.writeFile(wb, 'QOLAY_HOME_Experiment.csv', { bookType: 'csv' });
+      } else {
+        XLSX.writeFile(wb, 'QOLAY_HOME_Experiment.xlsx');
+      }
+      showToast(`Данные эксперимента скачаны (${format.toUpperCase()})`, 'success');
+    }
+
+    function generatePDFReportById(id) {
+      const item = state.history.find(i => i.id === id);
+      if (item) generatePDFReport(item);
+    }
+
+    async function generatePDFReport(calc) {
+      if (!calc) return;
+      showToast('Формирование научного PDF-отчёта...', 'info');
+
+      const sandbox = document.getElementById('pdf-render-sandbox');
+      const cubeRef = Math.PI / 6;
+      const conclusion = calc.K >= 0.48
+        ? 'Исследуемое помещение обладает высокой геометрической компактностью, близкой к эталонному кубу (K = 0.5236). Ограждающие конструкции имеют минимальную избыточную площадь, что благоприятно сказывается на теплотехнической эффективности и акустическом балансе.'
+        : calc.K >= 0.35
+          ? 'Исследуемое помещение характеризуется умеренным, типичным для стандартного жилищного строительства коэффициентом геометрической компактности. Рекомендуется дополнительная проверка естественной инсоляции и пропорций комнат в модуле комплексного анализа.'
+          : 'Выявлена пониженная геометрическая компактность (K < 0.35), обусловленная вытянутостью помещения в плане или диспропорцией высоты. Повышенная площадь ограждающих поверхностей приводит к увеличению тепловых потерь на единицу объёма.';
+
+      sandbox.innerHTML = `
+        <div style="padding: 42px; font-family: 'Inter', sans-serif; color: #102A43; background: #ffffff;">
+          <div style="border-bottom: 3px solid #168B83; padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <div style="font-size: 22px; font-weight: 800; color: #102A43;">QOLAY HOME</div>
+              <div style="font-size: 11px; color: #168B83; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Научно-исследовательский отчёт по геометрической оценке жилья</div>
+            </div>
+            <div style="text-align: right; font-size: 11px; color: #486581;">
+              <div>Дата исследования:</div>
+              <div style="font-weight: 700; color: #102A43;">${new Date(calc.timestamp).toLocaleString('ru-RU')}</div>
+            </div>
+          </div>
+
+          <div style="background: #F4F7FA; border: 1px solid #D9E2EC; border-radius: 10px; padding: 16px; margin-bottom: 20px;">
+            <div style="font-size: 11px; text-transform: uppercase; color: #627D98; font-weight: 700;">Объект исследования</div>
+            <div style="font-size: 18px; font-weight: 700; margin-top: 4px;">${calc.name}</div>
+            <div style="font-size: 12px; color: #334E68; margin-top: 6px;">
+              Тип: <strong>${OBJECT_TYPE_LABELS[calc.objectType] || calc.objectType}</strong> &nbsp;|&nbsp;
+              Геометрия: <strong>${SHAPE_LABELS[calc.shape] || calc.shape}</strong> &nbsp;|&nbsp;
+              Размеры: <strong>${calc.dimsSummary}</strong>
+            </div>
+          </div>
+
+          <h3 style="font-size: 14px; font-weight: 700; margin-bottom: 10px; color: #102A43;">1. Итоговые математические показатели (система СИ)</h3>
+          <table style="width: 100%; border-collapse: collapse; margin-bottom: 22px; font-size: 13px;">
+            <tr style="background: #102A43; color: #ffffff;">
+              <th style="padding: 10px; text-align: left; border: 1px solid #102A43;">Параметр</th>
+              <th style="padding: 10px; text-align: left; border: 1px solid #102A43;">Обозначение и формула</th>
+              <th style="padding: 10px; text-align: right; border: 1px solid #102A43;">Расчётное значение</th>
+            </tr>
+            <tr>
+              <td style="padding: 9px; border: 1px solid #D9E2EC;">Внутренний объём помещения</td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; font-family: monospace;">V</td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; text-align: right; font-weight: 700;">${calc.V.toFixed(4)} м³</td>
+            </tr>
+            <tr style="background: #F4F7FA;">
+              <td style="padding: 9px; border: 1px solid #D9E2EC;">Полная замкнутая площадь поверхности</td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; font-family: monospace;">S (пол, потолок, стены)</td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; text-align: right; font-weight: 700;">${calc.S.toFixed(4)} м²</td>
+            </tr>
+            <tr>
+              <td style="padding: 9px; border: 1px solid #D9E2EC;"><strong>Коэффициент геометрической комфортности</strong></td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; font-family: monospace;">K = 36πV² / S³</td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; text-align: right; font-weight: 800; color: #168B83; font-size: 15px;">${calc.K.toFixed(4)}</td>
+            </tr>
+            <tr style="background: #F4F7FA;">
+              <td style="padding: 9px; border: 1px solid #D9E2EC;">Отклонение от сферического эталона</td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; font-family: monospace;">Δ = 1 − K</td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; text-align: right;">${calc.deviation.toFixed(4)} (${(calc.deviation * 100).toFixed(2)}%)</td>
+            </tr>
+            <tr>
+              <td style="padding: 9px; border: 1px solid #D9E2EC;">Соотношение с эталонным кубом (K = π/6)</td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; font-family: monospace;">K / 0.5236</td>
+              <td style="padding: 9px; border: 1px solid #D9E2EC; text-align: right;">${((calc.K / cubeRef) * 100).toFixed(2)}%</td>
+            </tr>
+          </table>
+
+          <h3 style="font-size: 14px; font-weight: 700; margin-bottom: 10px; color: #102A43;">2. Протокол промежуточных вычислений</h3>
+          <div style="background: #F4F7FA; border: 1px solid #D9E2EC; border-radius: 8px; padding: 14px; font-family: monospace; font-size: 11px; line-height: 1.6; margin-bottom: 22px;">
+            ${(calc.stepsText || []).map(line => `<div>${line}</div>`).join('')}
+          </div>
+
+          <h3 style="font-size: 14px; font-weight: 700; margin-bottom: 10px; color: #102A43;">3. Аналитическое научное заключение</h3>
+          <div style="border-left: 4px solid #168B83; padding-left: 14px; font-size: 12.5px; line-height: 1.6; color: #243B53;">
+            ${conclusion}
+          </div>
+
+          <div style="margin-top: 32px; padding-top: 12px; border-top: 1px solid #D9E2EC; font-size: 10px; color: #829AB1; display: flex; justify-content: space-between;">
+            <span>Сформировано автоматически платформой QOLAY HOME</span>
+            <span>Проверка изопериметрического условия 0 &lt; K ≤ 1: ПРОЙДЕНА</span>
+          </div>
+        </div>
+      `;
+
+      try {
+        const canvas = await html2canvas(sandbox.firstElementChild, { scale: 2, useCORS: true });
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+        pdf.save(`QOLAY_HOME_Report_${calc.name.replace(/\s+/g, '_')}.pdf`);
+        showToast('Научный PDF-отчёт успешно создан', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Ошибка при генерации PDF-документа', 'error');
+      } finally {
+        sandbox.innerHTML = '';
+      }
+    }
+
+    // =========================================================================
+    // 12. ПОДДЕРЖКА PWA И СКАЧИВАНИЕ ДЛЯ GITHUB PAGES
+    // =========================================================================
+    function setupPWA() {
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#102A43"/><circle cx="256" cy="256" r="190" stroke="#168B83" stroke-width="18" stroke-dasharray="28 20" fill="none"/><polygon points="256,88 402,172 402,340 256,424 110,340 110,172" stroke="#FFFFFF" stroke-width="22" fill="none"/><polyline points="110,172 256,256 402,172" stroke="#1FA39A" stroke-width="20" fill="none"/><line x1="256" y1="256" x2="256" y2="424" stroke="#1FA39A" stroke-width="20"/></svg>`;
+      const iconUrl = 'data:image/svg+xml;base64,' + btoa(svgIcon);
+
+      const manifest = {
+        name: 'QOLAY HOME — Геометрия комфортного жилья',
+        short_name: 'QOLAY HOME',
+        description: 'Научно-исследовательская платформа геометрического определения коэффициента комфортного жилья',
+        start_url: './index.html',
+        display: 'standalone',
+        background_color: '#F4F7FA',
+        theme_color: '#102A43',
+        icons: [
+          {
+            src: iconUrl,
+            sizes: '512x512',
+            type: 'image/svg+xml',
+            purpose: 'any maskable'
+          }
+        ]
+      };
+
+      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      const manifestURL = URL.createObjectURL(manifestBlob);
+      document.getElementById('pwa-manifest').setAttribute('href', manifestURL);
+
+      let deferredPrompt = null;
+      const installBtn = document.getElementById('pwa-install-btn');
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        installBtn.classList.remove('hidden');
+      });
+
+      installBtn.addEventListener('click', async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+          deferredPrompt = null;
+        } else {
+          showToast('Для установки откройте меню браузера и выберите «Установить приложение»', 'info');
+        }
+      });
+    }
+
+    function downloadStandaloneHTML() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'index.html';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Файл index.html готов для загрузки в репозиторий GitHub', 'success');
+    }
+
+    // =========================================================================
+    // 13. ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      setupPWA();
+      loadStorageData();
+      updateExperimentControls();
+      runCalculation(false);
+      runComprehensiveAnalysis();
+    });
+  </script>
+</body>
+</html>
